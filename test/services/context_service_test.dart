@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -105,6 +107,47 @@ void main() {
     final result = await svc.fetchCurrentLocation();
     expect(result.location, isNull);
     expect(result.status, LocationFetchStatus.unavailable);
+  });
+
+  test('fetchCurrentLocation uses last known position after GPS timeout', () async {
+    final svc = ContextService(
+      positionProvider: () async => throw TimeoutException('gps'),
+      lastKnownProvider: () async => (lat: 21.0278, lon: 105.8342),
+      geocodeProvider: (lat, lon, {required bool detailedAddress}) async =>
+          (name: 'Hà Nội', address: null),
+    );
+    await svc.init();
+    final result = await svc.fetchCurrentLocation();
+    expect(result.status, LocationFetchStatus.ok);
+    expect(result.location, isNotNull);
+    expect(result.location!.latitude, ContextService.roundCoord(21.0278));
+    expect(result.location!.name, 'Hà Nội');
+  });
+
+  test('fetchCurrentLocation stays timeout when last known is missing', () async {
+    final svc = ContextService(
+      positionProvider: () async => throw TimeoutException('gps'),
+      lastKnownProvider: () async => null,
+    );
+    await svc.init();
+    final result = await svc.fetchCurrentLocation();
+    expect(result.location, isNull);
+    expect(result.status, LocationFetchStatus.timeout);
+  });
+
+  test('fetchCurrentLocation keeps coordinates when geocode fails', () async {
+    final svc = ContextService(
+      positionProvider: () async => (lat: 21.0278, lon: 105.8342),
+      geocodeProvider: (lat, lon, {required bool detailedAddress}) async {
+        throw StateError('geocode down');
+      },
+    );
+    await svc.init();
+    final result = await svc.fetchCurrentLocation();
+    expect(result.status, LocationFetchStatus.ok);
+    expect(result.location, isNotNull);
+    expect(result.location!.latitude, ContextService.roundCoord(21.0278));
+    expect(result.location!.name, '');
   });
 
   test('fetchWeatherAuto returns null on timeout', () async {

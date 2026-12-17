@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_diary/models/diary_block.dart';
@@ -6,6 +10,7 @@ import 'package:my_diary/models/topic.dart';
 import 'package:my_diary/services/database.dart' show AppDatabase;
 import 'package:my_diary/services/database_service.dart';
 import 'package:my_diary/services/legacy_importer.dart';
+import 'package:my_diary/services/storage_service.dart';
 
 void main() {
   late DatabaseService db;
@@ -112,7 +117,7 @@ void main() {
     expect(result.warnings, contains('skipped_web_block:d1'));
     final entry = await db.getDiaryEntry('d1');
     expect(entry!.mood, Mood.happy);
-    expect(entry.weather.condition, WeatherCondition.rainy);
+    expect(entry.weather?.condition, WeatherCondition.rainy);
     expect(entry.blocks.single.type, BlockType.text);
     expect(await db.db.select(db.db.memos).get(), isEmpty);
     expect(await db.db.select(db.db.contacts).get(), isEmpty);
@@ -146,6 +151,72 @@ void main() {
     final entry = await db.getDiaryEntry('d-bare');
     expect(entry!.title, '');
     expect(entry.mood, Mood.neutral);
+  });
+
+  test('legacy zip restores matched photos without crashing when none exist',
+      () async {
+    final tmp = await Directory.systemTemp.createTemp('md_legacy');
+    addTearDown(() async {
+      if (await tmp.exists()) await tmp.delete(recursive: true);
+    });
+    final storage = StorageService(documentsDir: tmp);
+    final withPhotos = LegacyImporter(db: db, storage: storage);
+    final json = utf8.encode(
+      jsonEncode({
+        'header': LegacyImporter.headerMagic,
+        'backup_topic_list': [
+          {
+            'topic_id': 't-photo',
+            'topic_title': 'Diary',
+            'topic_type': 1,
+            'diary_topic_entries_list': [
+              {
+                'diary_entries_id': 'd-photo',
+                'diary_item_list': [
+                  {
+                    'diary_item_type': 1,
+                    'diary_item_position': 0,
+                    'diary_item_content': '/sdcard/MyDiary/photo.jpg',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    final archive = Archive()
+      ..addFile(ArchiveFile('backup.json', json.length, json))
+      ..addFile(ArchiveFile('photo.jpg', 3, [1, 2, 3]));
+    final result = await withPhotos.importArchive(archive);
+    expect(result.ok, isTrue);
+    final entry = await db.getDiaryEntry('d-photo');
+    expect(entry!.blocks.single.content, 'images/photo.jpg');
+    expect(await File('${tmp.path}/images/photo.jpg').readAsBytes(), [1, 2, 3]);
+
+    final emptyJson = utf8.encode(
+      jsonEncode({
+        'header': LegacyImporter.headerMagic,
+        'backup_topic_list': [
+          {
+            'topic_id': 't-empty',
+            'topic_type': 1,
+            'diary_topic_entries_list': [
+              {
+                'diary_entries_id': 'd-empty',
+                'diary_item_list': [
+                  {'diary_item_type': 0, 'diary_item_content': 'hi'},
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    final empty = Archive()
+      ..addFile(ArchiveFile('backup.json', emptyJson.length, emptyJson));
+    expect((await withPhotos.importArchive(empty)).ok, isTrue);
+    expect((await db.getDiaryEntry('d-empty'))!.blocks.single.content, 'hi');
   });
 
   test('legacy does not overwrite profile', () async {

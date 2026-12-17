@@ -96,6 +96,13 @@ class AppLocalizationsVi extends AppLocalizations {
   String get photoPickError => 'Không thể thêm ảnh';
 
   @override
+  String get storageQuotaError =>
+      'Bộ nhớ trình duyệt đã đầy. Hãy chọn ảnh nhỏ hơn.';
+
+  @override
+  String get weatherNone => 'Không chọn';
+
+  @override
   String get gpsFetching => 'Đang lấy vị trí…';
 
   @override
@@ -109,6 +116,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get gpsUnavailable => 'Không lấy được vị trí';
+
+  @override
+  String get weatherFetchFailed => 'Không lấy được thời tiết';
 
   @override
   String get refreshGps => 'Cập nhật GPS';
@@ -271,6 +281,18 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get bookmarkLabel => 'Đánh dấu';
+
+  @override
+  String get savedLabel => 'Đã lưu';
+
+  @override
+  String get bookmarkSaved => 'Đã lưu kỷ niệm';
+
+  @override
+  String get bookmarkRemoved => 'Đã bỏ lưu';
+
+  @override
+  String get noBookmarksYet => 'Chưa có kỷ niệm nào được lưu';
 
   @override
   String get previousEntry => 'Bài trước';
@@ -490,10 +512,27 @@ class AppLocalizationsVi extends AppLocalizations {
   String get discardChangesTitle => 'Hủy các thay đổi chưa lưu?';
 
   @override
+  String get discardChangesMessage =>
+      'Những thay đổi chưa lưu sẽ bị mất nếu bạn hủy.';
+
+  @override
   String get discardChangesAction => 'Hủy thay đổi';
 
   @override
   String get continueWriting => 'Tiếp tục viết';
+
+  @override
+  String get saveDraftTitle => 'Lưu bản nháp?';
+
+  @override
+  String get saveDraftMessage =>
+      'Bạn có thể lưu lại để viết tiếp sau hoặc hủy bỏ thay đổi này.';
+
+  @override
+  String get saveDraftAction => 'Lưu bản nháp';
+
+  @override
+  String get saveDraftSaved => 'Đã lưu bản nháp';
 
   @override
   String get unencryptedBackupWarning =>
@@ -505,4 +544,70 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get incorrectPin => 'Sai PIN';
+
+  @override
+  String get createPin => 'Tạo mã PIN';
+
+  @override
+  String get changePin => 'Thay đổi mã PIN';
+
+  @override
+  String get removePin => 'Xóa mã PIN';
+
+  @override
+  String get pinNotSet => 'Không có mã PIN';
+
+  @override
+  String get pinAlreadySet => 'Đã có mã PIN';
+
+  @override
+  String get confirmPin => 'Xác nhận mã PIN';
+
+  @override
+  String get currentPin => 'Mã PIN hiện tại';
+
+  @override
+  String get newPin => 'Mã PIN mới';
+
+  @override
+  String get pinLengthError => 'PIN phải gồm 4–6 chữ số';
+
+  @override
+  String get pinMismatch => 'Mã PIN không khớp';
+
+  @override
+  String get pinRemoved => 'Đã xóa mã PIN';
+
+  @override
+  String lockoutTryAgain(int seconds) {
+    return 'Vui lòng thử lại sau $seconds giây';
+  }
+
+  @override
+  String get usePinInstead => 'Hãy đăng nhập bằng mã PIN';
+
+  @override
+  String get forgotPin => 'Quên mã PIN?';
+
+  @override
+  String get noDeviceLockTitle => 'Chưa có khóa màn hình';
+
+  @override
+  String get noDeviceLockBody =>
+      'Thiết bị chưa cài khóa màn hình nên không thể khôi phục PIN qua hệ thống. Bạn có thể đặt lại ứng dụng, thao tác này sẽ xóa toàn bộ dữ liệu nhật ký.';
+
+  @override
+  String get resetAppDeleteAll => 'Đặt lại ứng dụng (Xóa toàn bộ dữ liệu)';
+
+  @override
+  String resetAppConfirmHint(String word) {
+    return 'Gõ $word để xác nhận';
+  }
+
+  @override
+  String get resetAppConfirmWord => 'XOA';
+
+  @override
+  String get deviceUnlockReason =>
+      'Xác nhận bằng khóa màn hình để đặt lại mã PIN ứng dụng';
 }

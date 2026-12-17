@@ -104,7 +104,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -112,6 +112,13 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.addColumn(diaries, diaries.customMoodLabel);
+      }
+      if (from < 3) {
+        final info = await customSelect('PRAGMA table_info(diaries)').get();
+        final names = {for (final row in info) row.data['name'] as String};
+        if (!names.contains('is_bookmarked')) {
+          await m.addColumn(diaries, diaries.isBookmarked);
+        }
       }
     },
   );

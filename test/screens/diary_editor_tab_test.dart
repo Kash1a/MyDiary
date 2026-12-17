@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_diary/l10n/l10n.dart';
+import 'package:my_diary/models/diary_block.dart';
 import 'package:my_diary/models/diary_entry.dart';
 import 'package:my_diary/models/topic.dart';
 import 'package:my_diary/screens/diary_editor_tab.dart';
@@ -13,7 +14,6 @@ import 'package:my_diary/services/context_service.dart';
 import 'package:my_diary/services/database.dart' show AppDatabase;
 import 'package:my_diary/services/database_service.dart';
 import 'package:my_diary/theme/app_theme.dart';
-import 'package:my_diary/widgets/liquid_glass.dart';
 import 'package:my_diary/widgets/mood_weather_bar.dart';
 import 'package:my_diary/widgets/paper_editor_surface.dart';
 import 'package:provider/provider.dart';
@@ -117,6 +117,136 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('composer chips are inset and date chevron sits with the time', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic)));
+    await tester.pumpAndSettle();
+    final paper = find.byType(PaperEditorSurface);
+    expect(find.widgetWithText(InputChip, 'Nắng / Quang đãng'), findsNothing);
+    expect(find.widgetWithText(InputChip, 'Bình thường'), findsNothing);
+    expect(find.byType(InputChip), findsNothing);
+    expect(paper, findsOneWidget);
+    final chevron = find.byIcon(Icons.keyboard_arrow_down);
+    expect(chevron, findsOneWidget);
+    final dateText = find.descendant(
+      of: find.ancestor(of: chevron, matching: find.byType(InkWell)),
+      matching: find.byType(Text),
+    );
+    expect(
+      tester.getTopLeft(chevron).dx - tester.getTopRight(dateText).dx,
+      lessThan(8),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  Future<void> openEditorOnRoute(
+    WidgetTester tester, {
+    DiaryEntry? entry,
+  }) async {
+    await tester.pumpWidget(
+      wrap(
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DiaryEditorTab(topic: topic, entry: entry),
+                  ),
+                );
+              },
+              child: const Text('open-editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open-editor'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('closing a blank new diary does not ask to discard', (
+    tester,
+  ) async {
+    await openEditorOnRoute(tester);
+    await tester.tap(find.byTooltip('Đóng').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy các thay đổi chưa lưu?'), findsNothing);
+    expect(find.byType(DiaryEditorTab), findsNothing);
+  });
+
+  testWidgets('clearing typed content and toggles closes without discard', (
+    tester,
+  ) async {
+    await openEditorOnRoute(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Nháp',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nội dung...'),
+      'Nội dung',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      '',
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Nội dung...'), '');
+    await tester.tap(find.byTooltip('Tâm trạng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mood_happy')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mood_happy')));
+    await tester.pump();
+    final bar = tester.widget<MoodWeatherBar>(find.byType(MoodWeatherBar));
+    bar.onWeatherChanged(
+      const Weather(
+        condition: WeatherCondition.rainy,
+        source: WeatherSource.manual,
+      ),
+    );
+    await tester.pump();
+    bar.onWeatherChanged(null);
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(MoodWeatherBar))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Đóng').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy các thay đổi chưa lưu?'), findsNothing);
+    expect(find.byType(DiaryEditorTab), findsNothing);
+  });
+
+  testWidgets('closing an existing entry unchanged does not ask to discard', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 1, 2, 3, 4);
+    final entry = DiaryEntry(
+      id: 'edit-1',
+      topicId: topic.id,
+      createdAt: now,
+      updatedAt: now,
+      title: 'Cũ',
+      location: const Location(name: ''),
+      blocks: const [
+        DiaryBlock(position: 0, type: BlockType.text, content: 'Nội dung'),
+      ],
+    );
+    await openEditorOnRoute(tester, entry: entry);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Khác',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Cũ',
+    );
+    await tester.tap(find.byTooltip('Đóng').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy các thay đổi chưa lưu?'), findsNothing);
+    expect(find.byType(DiaryEditorTab), findsNothing);
+  });
+
   testWidgets('closing an edited diary asks before discarding', (tester) async {
     await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic)));
     await tester.pumpAndSettle();
@@ -126,11 +256,179 @@ void main() {
     );
     await tester.tap(find.byTooltip('Đóng').first);
     await tester.pumpAndSettle();
-    expect(find.text('Hủy các thay đổi chưa lưu?'), findsOneWidget);
+    expect(find.text('Lưu bản nháp?'), findsOneWidget);
+    expect(find.text('Lưu bản nháp'), findsOneWidget);
+    expect(find.text('Hủy thay đổi'), findsOneWidget);
     await tester.tap(find.text('Tiếp tục viết'));
     await tester.pumpAndSettle();
     expect(find.text('Nháp'), findsOneWidget);
+    expect(find.byType(DiaryEditorTab), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('saving a draft from the close dialog restores it later', (
+    tester,
+  ) async {
+    await openEditorOnRoute(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Nháp giữ',
+    );
+    await tester.tap(find.byTooltip('Đóng').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save_draft_action')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DiaryEditorTab), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('draft_${topic.id}'), contains('Nháp giữ'));
+    await openEditorOnRoute(tester);
+    expect(find.text('Nháp giữ'), findsOneWidget);
+  });
+
+  testWidgets('discarding from the close dialog clears the draft', (
+    tester,
+  ) async {
+    await openEditorOnRoute(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Nháp xóa',
+    );
+    await tester.tap(find.byTooltip('Đóng').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('discard_changes_action')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DiaryEditorTab), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('draft_${topic.id}'), isNull);
+  });
+
+  Future<void> openEditorSheet(WidgetTester tester) async {
+    await tester.pumpWidget(
+      wrap(
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  isScrollControlled: true,
+                  enableDrag: false,
+                  isDismissible: false,
+                  builder: (_) => DiaryEditorTab(topic: topic),
+                );
+              },
+              child: const Text('open-editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open-editor'));
+    await tester.pumpAndSettle();
+  }
+
+  double editorSheetDragDy(WidgetTester tester) {
+    final transform = tester.widget<Transform>(
+      find.byKey(const Key('editor_sheet_drag')),
+    );
+    return transform.transform.getTranslation().y;
+  }
+
+  testWidgets('light handle drag below threshold snaps the sheet back', (
+    tester,
+  ) async {
+    await openEditorSheet(tester);
+    final handle = tester.getCenter(find.byKey(const Key('sheet_drag_handle')));
+    final gesture = await tester.startGesture(handle);
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(editorSheetDragDy(tester), closeTo(60, 1));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(editorSheetDragDy(tester), closeTo(0, 0.5));
+    expect(find.byType(DiaryEditorTab), findsOneWidget);
+    expect(find.text('Lưu bản nháp?'), findsNothing);
+  });
+
+  testWidgets('dragging an empty editor past threshold closes the sheet', (
+    tester,
+  ) async {
+    await openEditorSheet(tester);
+    await tester.fling(
+      find.byKey(const Key('sheet_drag_handle')),
+      const Offset(0, 400),
+      800,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DiaryEditorTab), findsNothing);
+    expect(find.text('Lưu bản nháp?'), findsNothing);
+  });
+
+  testWidgets('dragging the editor handle then keep writing stays full-screen', (
+    tester,
+  ) async {
+    await openEditorSheet(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Kéo xuống',
+    );
+    final handle = tester.getCenter(find.byKey(const Key('sheet_drag_handle')));
+    final gesture = await tester.startGesture(handle);
+    await gesture.moveBy(const Offset(0, 140));
+    await tester.pump();
+    expect(editorSheetDragDy(tester), greaterThan(100));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Lưu bản nháp?'), findsOneWidget);
+    expect(editorSheetDragDy(tester), closeTo(0, 0.5));
+    await tester.tap(find.byKey(const Key('continue_writing_action')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DiaryEditorTab), findsOneWidget);
+    expect(find.text('Kéo xuống'), findsOneWidget);
+    expect(find.text('Lưu bản nháp?'), findsNothing);
+    final sheet = tester.getSize(find.byType(DiaryEditorTab));
+    expect(sheet.height, greaterThan(tester.view.physicalSize.height / 4));
+    final again = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('sheet_drag_handle'))),
+    );
+    await again.moveBy(const Offset(0, 50));
+    await tester.pump();
+    expect(editorSheetDragDy(tester), closeTo(50, 1));
+    await again.up();
+    await tester.pumpAndSettle();
+    expect(editorSheetDragDy(tester), closeTo(0, 0.5));
+    expect(find.byType(DiaryEditorTab), findsOneWidget);
+  });
+
+  testWidgets('editing an existing entry has no save-draft action', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 1, 2, 3, 4);
+    final entry = DiaryEntry(
+      id: 'edit-2',
+      topicId: topic.id,
+      createdAt: now,
+      updatedAt: now,
+      title: 'Cũ',
+      location: const Location(name: ''),
+      blocks: const [
+        DiaryBlock(position: 0, type: BlockType.text, content: 'Nội dung'),
+      ],
+    );
+    await openEditorOnRoute(tester, entry: entry);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Sửa',
+    );
+    await tester.tap(find.byTooltip('Đóng').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy các thay đổi chưa lưu?'), findsOneWidget);
+    expect(find.byKey(const Key('save_draft_action')), findsNothing);
+    await tester.tap(find.byKey(const Key('continue_writing_action')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sửa'), findsOneWidget);
   });
 
   testWidgets('long location is ellipsized within the editor', (tester) async {
@@ -240,6 +538,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('mood_happy')));
     await tester.pump();
+    expect(find.widgetWithText(InputChip, 'Vui'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('mood_happy')));
+    await tester.pump();
+    expect(find.widgetWithText(InputChip, 'Vui'), findsNothing);
+    await tester.tap(find.byKey(const Key('mood_happy')));
+    await tester.pump();
+    expect(find.widgetWithText(InputChip, 'Vui'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
     final prefs = await SharedPreferences.getInstance();
@@ -280,6 +585,20 @@ void main() {
       prefs.getString('draft_${topic.id}'),
       contains('"condition":"rainy"'),
     );
+    expect(find.widgetWithText(InputChip, 'Mưa'), findsWidgets);
+    expect(find.text('Không chọn'), findsNothing);
+    expect(find.byKey(const Key('weather_chip_none')), findsNothing);
+    await tester.tap(find.byKey(const Key('weather_chip_rainy')));
+    await tester.pump();
+    expect(find.widgetWithText(InputChip, 'Mưa'), findsNothing);
+    bar.onWeatherChanged(
+      const Weather(
+        condition: WeatherCondition.rainy,
+        source: WeatherSource.manual,
+      ),
+    );
+    await tester.pump();
+    expect(find.widgetWithText(InputChip, 'Mưa'), findsWidgets);
     await tester.tap(find.byKey(const Key('location_toggle')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 3));
@@ -317,7 +636,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('disposing the editor cancels a pending body draft', (
+  testWidgets('disposing the editor flushes a pending body draft', (
     tester,
   ) async {
     await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic)));
@@ -327,9 +646,30 @@ void main() {
       'Unsaved body',
     );
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('draft_${topic.id}'), isNull);
+    expect(prefs.getString('draft_${topic.id}'), contains('Unsaved body'));
+  });
+
+  testWidgets('pausing the app flushes a pending metadata draft', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic)));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nội dung...'),
+      'Body',
+    );
+    await tester.tap(find.byTooltip('Tâm trạng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mood_happy')));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('draft_${topic.id}'), contains('"mood":"happy"'));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('clearing the body clears a previously saved draft', (
@@ -393,11 +733,14 @@ void main() {
         Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                LiquidGlassSheetRoute<void>(
-                  builder: (_) => DiaryEditorTab(topic: topic),
-                ),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                isScrollControlled: true,
+                enableDrag: false,
+                isDismissible: false,
+                builder: (_) => DiaryEditorTab(topic: topic),
               ),
               child: const Text('Open'),
             ),
@@ -663,9 +1006,78 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
 
     expect(find.text('Hà Nội'), findsWidgets);
-    expect(find.textContaining('Mưa'), findsWidgets);
-    expect(find.textContaining('Theo vị trí GPS'), findsWidgets);
+    expect(find.text('Không chọn'), findsNothing);
+    expect(find.byKey(const Key('weather_chip_rainy')), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const Key('weather_chip_rainy')))
+          .color,
+      isNotNull,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('weather refresh uses existing GPS and highlights weather', (
+    tester,
+  ) async {
+    var requests = 0;
+    final ctx = ContextService(
+      positionProvider: () async => (lat: 37.35, lon: -121.95),
+      geocodeProvider: (lat, lon, {required bool detailedAddress}) async =>
+          (name: 'Santa Clara County', address: null),
+      httpClient: MockClient((request) async {
+        requests++;
+        return http.Response(
+          '{"current":{"weather_code":61,"temperature_2m":18}}',
+          200,
+        );
+      }),
+    );
+    await ctx.init();
+    await ctx.setWeatherAutoEnabled(true);
+    await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic), ctx: ctx));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Vị trí'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('location_toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Santa Clara County'), findsWidgets);
+    await tester.tap(find.byTooltip('Thời tiết'));
+    await tester.pumpAndSettle();
+    expect(find.text('Không chọn'), findsNothing);
+    expect(find.byKey(const Key('weather_chip_rainy')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('weather_refresh')));
+    await tester.pumpAndSettle();
+    expect(requests, greaterThanOrEqualTo(2));
+    expect(find.byTooltip('Mưa'), findsWidgets);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('weather refresh shows SnackBar when Open-Meteo fails', (
+    tester,
+  ) async {
+    final ctx = ContextService(
+      positionProvider: () async => (lat: 21.0, lon: 105.0),
+      geocodeProvider: (lat, lon, {required bool detailedAddress}) async =>
+          (name: 'Hà Nội', address: null),
+      httpClient: MockClient((request) async {
+        return http.Response('error', 500);
+      }),
+    );
+    await ctx.init();
+    await ctx.setWeatherAutoEnabled(true);
+    await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic), ctx: ctx));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Vị trí'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('location_toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Thời tiết'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('weather_refresh')));
+    await tester.pumpAndSettle();
+    expect(find.text('Không lấy được thời tiết'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

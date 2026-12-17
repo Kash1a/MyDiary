@@ -102,6 +102,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get photoPickError => 'Could not add photo';
 
   @override
+  String get storageQuotaError =>
+      'Browser storage is full. Try a smaller photo.';
+
+  @override
+  String get weatherNone => 'None';
+
+  @override
   String get gpsFetching => 'Getting location…';
 
   @override
@@ -115,6 +122,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gpsUnavailable => 'Could not get location';
+
+  @override
+  String get weatherFetchFailed => 'Could not fetch weather';
 
   @override
   String get refreshGps => 'Update GPS';
@@ -277,6 +287,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bookmarkLabel => 'Bookmark';
+
+  @override
+  String get savedLabel => 'Saved';
+
+  @override
+  String get bookmarkSaved => 'Memory saved';
+
+  @override
+  String get bookmarkRemoved => 'Removed from saved';
+
+  @override
+  String get noBookmarksYet => 'No saved memories yet';
 
   @override
   String get previousEntry => 'Previous';
@@ -496,10 +518,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discardChangesTitle => 'Discard unsaved changes?';
 
   @override
+  String get discardChangesMessage =>
+      'Unsaved changes will be lost if you discard them.';
+
+  @override
   String get discardChangesAction => 'Discard changes';
 
   @override
   String get continueWriting => 'Continue writing';
+
+  @override
+  String get saveDraftTitle => 'Save draft?';
+
+  @override
+  String get saveDraftMessage =>
+      'You can save it to continue later, or discard this change.';
+
+  @override
+  String get saveDraftAction => 'Save draft';
+
+  @override
+  String get saveDraftSaved => 'Draft saved';
 
   @override
   String get unencryptedBackupWarning =>
@@ -511,4 +550,70 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get incorrectPin => 'Incorrect PIN';
+
+  @override
+  String get createPin => 'Create PIN';
+
+  @override
+  String get changePin => 'Change PIN';
+
+  @override
+  String get removePin => 'Remove PIN';
+
+  @override
+  String get pinNotSet => 'No PIN is currently set';
+
+  @override
+  String get pinAlreadySet => 'A PIN is already set';
+
+  @override
+  String get confirmPin => 'Confirm PIN';
+
+  @override
+  String get currentPin => 'Current PIN';
+
+  @override
+  String get newPin => 'New PIN';
+
+  @override
+  String get pinLengthError => 'PIN must be 4–6 digits';
+
+  @override
+  String get pinMismatch => 'PINs do not match';
+
+  @override
+  String get pinRemoved => 'PIN removed';
+
+  @override
+  String lockoutTryAgain(int seconds) {
+    return 'Try again in ${seconds}s';
+  }
+
+  @override
+  String get usePinInstead => 'Use your PIN to unlock';
+
+  @override
+  String get forgotPin => 'Forgot PIN?';
+
+  @override
+  String get noDeviceLockTitle => 'No device lock';
+
+  @override
+  String get noDeviceLockBody =>
+      'This device has no screen lock, so the PIN cannot be recovered through the system. You can reset the app, which deletes all diary data.';
+
+  @override
+  String get resetAppDeleteAll => 'Reset app (delete all data)';
+
+  @override
+  String resetAppConfirmHint(String word) {
+    return 'Type $word to confirm';
+  }
+
+  @override
+  String get resetAppConfirmWord => 'RESET';
+
+  @override
+  String get deviceUnlockReason =>
+      'Confirm with your device lock to reset the app PIN';
 }

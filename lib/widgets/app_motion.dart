@@ -40,28 +40,70 @@ class SheetBackdropScale extends LiquidGlassBackdropScale {
 }
 
 class SheetDismissible extends StatelessWidget {
-  const SheetDismissible({super.key, required this.child});
+  const SheetDismissible({
+    super.key,
+    required this.child,
+    this.onClose,
+    this.onVerticalDragStart,
+    this.onVerticalDragUpdate,
+    this.onVerticalDragEnd,
+    this.onVerticalDragCancel,
+  });
 
   final Widget child;
+  final VoidCallback? onClose;
+  final GestureDragStartCallback? onVerticalDragStart;
+  final GestureDragUpdateCallback? onVerticalDragUpdate;
+  final GestureDragEndCallback? onVerticalDragEnd;
+  final GestureDragCancelCallback? onVerticalDragCancel;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 4),
-          child: Center(
-            child: Container(
-              width: 36,
-              height: 5,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.onSurface
-                    .withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
+    Widget handle = Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Center(
+        child: Container(
+          key: const Key('sheet_drag_handle'),
+          width: 36,
+          height: 5,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(99),
           ),
         ),
+      ),
+    );
+    final customDrag = onVerticalDragUpdate != null || onVerticalDragEnd != null;
+    if (customDrag) {
+      handle = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: onVerticalDragStart,
+        onVerticalDragUpdate: onVerticalDragUpdate,
+        onVerticalDragEnd: onVerticalDragEnd,
+        onVerticalDragCancel: onVerticalDragCancel,
+        child: handle,
+      );
+    } else if (onClose != null) {
+      var dragDistance = 0.0;
+      handle = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragUpdate: (details) {
+          if (details.delta.dy > 0) dragDistance += details.delta.dy;
+        },
+        onVerticalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity > 300 || dragDistance > 80) {
+            onClose!();
+          }
+          dragDistance = 0;
+        },
+        onVerticalDragCancel: () => dragDistance = 0,
+        child: handle,
+      );
+    }
+    return Column(
+      children: [
+        handle,
         Expanded(child: child),
       ],
     );

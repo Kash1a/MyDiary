@@ -69,7 +69,7 @@ void main() {
     final entry = await db.getDiaryEntry('legacy-entry');
     expect(entry!.title, 'Legacy day');
     expect(entry.mood, Mood.happy);
-    expect(entry.weather.condition, WeatherCondition.rainy);
+    expect(entry.weather?.condition, WeatherCondition.rainy);
     expect(entry.blocks.single.content, 'Legacy text');
   });
 
@@ -143,7 +143,7 @@ void main() {
       final entry = (await target.getAllDiaryEntries()).single;
       expect(entry.title, 'A day');
       expect(entry.mood, Mood.happy);
-      expect(entry.weather.condition, WeatherCondition.rainy);
+      expect(entry.weather?.condition, WeatherCondition.rainy);
       expect(entry.location.name, 'Tokyo');
       expect(entry.isBookmarked, isTrue);
       expect(entry.tags, ['trip']);

@@ -266,6 +266,9 @@ void main() {
     await tester.pump();
     await _flushDb(tester);
     expect(find.byIcon(Icons.bookmark), findsOneWidget);
+    expect(find.text('Đã lưu kỷ niệm'), findsOneWidget);
+    final stored = await tester.runAsync(() => db.getDiaryEntry(id));
+    expect(stored!.isBookmarked, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });

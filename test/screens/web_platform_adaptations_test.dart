@@ -50,6 +50,7 @@ void main() {
       store: MemoryAuthStore(),
       pbkdf2Iterations: 100,
       supportsBiometric: true,
+      biometricFn: () async => false,
     );
     await auth.setPin('1234');
     await tester.pumpWidget(
@@ -62,6 +63,7 @@ void main() {
         ),
       ),
     );
+    await tester.pump();
     expect(find.byKey(const Key('pin_bio')), findsOneWidget);
   });
 

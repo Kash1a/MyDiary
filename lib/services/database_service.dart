@@ -76,6 +76,24 @@ class DatabaseService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> wipeAll() async {
+    final web = _web;
+    if (web != null) {
+      await web.wipeAll();
+      notifyListeners();
+      return;
+    }
+    await db.transaction(() async {
+      await db.delete(db.diaryBlocks).go();
+      await db.delete(db.diaries).go();
+      await db.delete(db.memos).go();
+      await db.delete(db.contacts).go();
+      await db.delete(db.userProfileTable).go();
+      await db.delete(db.topics).go();
+    });
+    await _insertDefaultTopics();
+  }
+
   // --- Topics --------------------------------------------------------------
 
   Stream<List<Topic>> watchTopics() {
@@ -160,14 +178,21 @@ class DatabaseService extends ChangeNotifier {
   Stream<List<DiaryEntry>> watchDiaryEntries(String topicId) {
     final web = _web;
     if (web != null) return web.watchDiaryEntries(topicId);
-    final query =
-        (db.select(db.diaries)
+    final query = topicId == bookmarkedFilterId
+        ? (db.select(db.diaries)
+              ..where((d) => d.isBookmarked.equals(true))
+              ..orderBy([
+                (d) => drift.OrderingTerm.desc(d.createdAt),
+                (d) => drift.OrderingTerm.desc(d.id),
+              ]))
+              .watch()
+        : (db.select(db.diaries)
               ..where((d) => d.topicId.equals(topicId))
               ..orderBy([
                 (d) => drift.OrderingTerm.desc(d.createdAt),
                 (d) => drift.OrderingTerm.desc(d.id),
               ]))
-            .watch();
+              .watch();
     return query.asyncMap((rows) async {
       final entries = <DiaryEntry>[];
       for (final row in rows) {
@@ -205,13 +230,15 @@ class DatabaseService extends ChangeNotifier {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       title: row.title,
-      mood: moodFromName(row.mood),
+      mood: moodFromName(row.mood.isEmpty ? null : row.mood),
       customMoodLabel: row.customMoodLabel,
-      weather: Weather(
-        condition: weatherConditionFromName(row.weatherCondition),
-        temperatureC: row.weatherTempC,
-        source: weatherSourceFromName(row.weatherSource),
-      ),
+      weather: row.weatherCondition.isEmpty
+          ? null
+          : Weather(
+              condition: weatherConditionFromName(row.weatherCondition),
+              temperatureC: row.weatherTempC,
+              source: weatherSourceFromName(row.weatherSource),
+            ),
       location: Location(
         name: row.locationName,
         address: row.locationAddress,
@@ -252,9 +279,9 @@ class DatabaseService extends ChangeNotifier {
             title: drift.Value(entry.title),
             mood: drift.Value(moodToName(entry.mood)),
             customMoodLabel: drift.Value(entry.customMoodLabel),
-            weatherCondition: drift.Value(entry.weather.condition.name),
-            weatherTempC: drift.Value(entry.weather.temperatureC),
-            weatherSource: drift.Value(entry.weather.source.name),
+            weatherCondition: drift.Value(entry.weather?.condition.name ?? ''),
+            weatherTempC: drift.Value(entry.weather?.temperatureC),
+            weatherSource: drift.Value(entry.weather?.source.name ?? 'manual'),
             locationName: drift.Value(entry.location.name),
             locationAddress: drift.Value(entry.location.address),
             latitude: drift.Value(entry.location.latitude),
@@ -285,9 +312,9 @@ class DatabaseService extends ChangeNotifier {
           title: drift.Value(entry.title),
           mood: drift.Value(moodToName(entry.mood)),
           customMoodLabel: drift.Value(entry.customMoodLabel),
-          weatherCondition: drift.Value(entry.weather.condition.name),
-          weatherTempC: drift.Value(entry.weather.temperatureC),
-          weatherSource: drift.Value(entry.weather.source.name),
+          weatherCondition: drift.Value(entry.weather?.condition.name ?? ''),
+          weatherTempC: drift.Value(entry.weather?.temperatureC),
+          weatherSource: drift.Value(entry.weather?.source.name ?? 'manual'),
           locationName: drift.Value(entry.location.name),
           locationAddress: drift.Value(entry.location.address),
           latitude: drift.Value(entry.location.latitude),

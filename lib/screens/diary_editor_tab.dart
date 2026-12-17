@@ -23,6 +23,8 @@ import '../widgets/location_picker.dart';
 import '../widgets/mood_weather_bar.dart';
 import '../widgets/paper_editor_surface.dart';
 
+enum _CloseAction { keep, discard, saveDraft }
+
 /// Diary editor tab: Title + reorderable text blocks, date/time picker, Save/Cancel.
 class DiaryEditorTab extends StatefulWidget {
   const DiaryEditorTab({
@@ -50,9 +52,14 @@ class _SheetTick extends ChangeNotifier {
   void tick() => notifyListeners();
 }
 
-class _DiaryEditorTabState extends State<DiaryEditorTab> {
+class _DiaryEditorTabState extends State<DiaryEditorTab>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final _sheetTick = _SheetTick();
   final _bodyFocusNode = FocusNode();
+  final _scrollController = ScrollController();
+  late final AnimationController _dragAnim;
+  double _dragOffset = 0;
+  VoidCallback? _dragTick;
 
   @override
   void setState(VoidCallback fn) {
@@ -65,15 +72,12 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
   final List<DiaryBlock> _blocks = [];
   final DraftService _draft = DraftService();
   Timer? _saveTimer;
-  Mood _mood = Mood.neutral;
+  Mood? _mood;
   String _customMoodLabel = '';
   late final TextEditingController _tagsCtrl;
   List<String> _tags = [];
   bool _hasDraft = false;
-  Weather _weather = const Weather(
-    condition: WeatherCondition.sunny,
-    source: WeatherSource.manual,
-  );
+  Weather? _weather;
   Location _location = const Location(name: '');
   bool _gpsBusy = false;
   bool _photoBusy = false;
@@ -81,49 +85,97 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
   bool _bookmarked = false;
   String? _initialState;
   bool _closing = false;
+  bool _skipSaveDraftOnDispose = false;
 
   String _editorState() => jsonEncode({
     'title': _titleCtrl.text,
     'tags': _currentTags(),
     'date': _dateTime.toIso8601String(),
-    'mood': _mood.name,
+    'mood': _mood?.name ?? '',
     'customMood': _customMoodLabel,
-    'weather': _weather.toJson(),
+    'weather': _weather?.toJson(),
     'location': _location.toJson(),
     'bookmark': _bookmarked,
     'blocks': _blocks.map((b) => [b.type.name, b.content]).toList(),
   });
 
+  bool _hasUserLocation() =>
+      _location.name.trim().isNotEmpty ||
+      (_location.address?.trim().isNotEmpty ?? false) ||
+      _location.latitude != null ||
+      _location.longitude != null;
+
+  bool _hasMeaningfulNewContent() {
+    return _titleCtrl.text.trim().isNotEmpty ||
+        _blocks.any(
+          (b) =>
+              b.type == BlockType.photo ||
+              b.content.trim().isNotEmpty,
+        ) ||
+        _currentTags().isNotEmpty ||
+        _mood != null ||
+        _customMoodLabel.trim().isNotEmpty ||
+        _weather != null ||
+        _hasUserLocation() ||
+        _bookmarked;
+  }
+
+  bool _hasUnsavedChanges() {
+    if (widget.entry != null) {
+      return _initialState != null && _editorState() != _initialState;
+    }
+    return _hasMeaningfulNewContent();
+  }
+
+  Future<void> _handleClose() => _requestClose();
+
   Future<void> _requestClose() async {
-    if (_initialState == null || _closing) return;
+    if (_closing) return;
     _closing = true;
-    if (_editorState() != _initialState) {
+    if (_hasUnsavedChanges()) {
       final l10n = AppLocalizations.of(context);
-      final discard = await showDialog<bool>(
+      final isNew = widget.entry == null;
+      final action = await showDialog<_CloseAction>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(l10n.discardChangesTitle),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.continueWriting),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.discardChangesAction),
-            ),
-          ],
-        ),
+        builder: (ctx) => _CloseConfirmDialog(isNew: isNew, l10n: l10n),
       );
-      if (discard != true || !mounted) {
+      if (!mounted) return;
+      if (action == null || action == _CloseAction.keep) {
         _closing = false;
         return;
       }
+      if (action == _CloseAction.saveDraft) {
+        await _persistDraft(forceMeaningful: true);
+        _skipSaveDraftOnDispose = true;
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.saveDraftSaved)));
+        if (widget.embedded) {
+          _closing = false;
+          return;
+        }
+        Navigator.of(context).pop();
+        return;
+      }
       _saveTimer?.cancel();
+      _skipSaveDraftOnDispose = true;
       if (widget.entry == null) {
         await _draft.init();
         await _draft.clearDraft(widget.topic.id);
       }
+      if (!mounted) return;
+      if (widget.embedded) {
+        _closing = false;
+        return;
+      }
+      Navigator.of(context).pop();
+      return;
+    }
+    _saveTimer?.cancel();
+    if (widget.entry == null) {
+      await _draft.init();
+      await _draft.clearDraft(widget.topic.id);
     }
     if (!mounted) return;
     if (widget.embedded) {
@@ -133,9 +185,132 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
     Navigator.of(context).pop();
   }
 
+  void _stopDragAnim() {
+    final tick = _dragTick;
+    if (tick != null) {
+      _dragAnim.removeListener(tick);
+      _dragTick = null;
+    }
+    _dragAnim.stop();
+  }
+
+  void _onSheetDragStart(DragStartDetails details) {
+    _stopDragAnim();
+  }
+
+  void _onSheetDragUpdate(DragUpdateDetails details) {
+    var dy = details.delta.dy;
+    if (dy > 0 && _hasUnsavedChanges() && _dragOffset > 120) {
+      dy *= 0.35;
+    }
+    final next = _dragOffset + dy;
+    setState(() => _dragOffset = next < 0 ? 0 : next);
+  }
+
+  void _onSheetDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final shouldClose = _dragOffset > 100 || velocity > 450;
+    if (!shouldClose) {
+      unawaited(_animateDragTo(0));
+      return;
+    }
+    if (_hasUnsavedChanges()) {
+      unawaited(_animateDragTo(0));
+      unawaited(_handleClose());
+      return;
+    }
+    unawaited(_dismissSheetAnimated());
+  }
+
+  void _onSheetDragCancel() {
+    _onSheetDragEnd(DragEndDetails());
+  }
+
+  Future<void> _animateDragTo(double target, {Duration? duration}) async {
+    _stopDragAnim();
+    if (!mounted) return;
+    if ((_dragOffset - target).abs() < 0.5) {
+      setState(() => _dragOffset = target);
+      return;
+    }
+    _dragAnim.duration = duration ?? const Duration(milliseconds: 220);
+    final begin = _dragOffset;
+    void tick() {
+      setState(() {
+        final t = Curves.easeOutCubic.transform(_dragAnim.value);
+        _dragOffset = begin + (target - begin) * t;
+      });
+    }
+
+    _dragTick = tick;
+    _dragAnim.addListener(tick);
+    _dragAnim.value = 0;
+    await _dragAnim.forward();
+    if (_dragTick == tick) {
+      _dragAnim.removeListener(tick);
+      _dragTick = null;
+    }
+    if (mounted) setState(() => _dragOffset = target);
+  }
+
+  Future<void> _dismissSheetAnimated() async {
+    final height = MediaQuery.sizeOf(context).height;
+    await _animateDragTo(
+      height,
+      duration: const Duration(milliseconds: 190),
+    );
+    if (!mounted) return;
+    _saveTimer?.cancel();
+    if (widget.entry == null) {
+      await _draft.init();
+      await _draft.clearDraft(widget.topic.id);
+    }
+    if (!mounted) return;
+    if (widget.embedded) {
+      setState(() => _dragOffset = 0);
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  bool _onEditorScroll(ScrollNotification notification) {
+    if (!_scrollController.hasClients || _scrollController.offset > 0) {
+      return false;
+    }
+    if (notification is OverscrollNotification &&
+        notification.dragDetails != null &&
+        notification.overscroll < 0) {
+      _onSheetDragUpdate(
+        DragUpdateDetails(
+          kind: notification.dragDetails!.kind,
+          globalPosition: notification.dragDetails!.globalPosition,
+          localPosition: notification.dragDetails!.localPosition,
+          sourceTimeStamp: notification.dragDetails!.sourceTimeStamp,
+          delta: Offset(0, -notification.overscroll),
+          primaryDelta: -notification.overscroll,
+        ),
+      );
+      return false;
+    }
+    if (notification is ScrollEndNotification && _dragOffset > 0) {
+      _onSheetDragEnd(
+        DragEndDetails(
+          velocity: notification.dragDetails?.velocity ?? Velocity.zero,
+          primaryVelocity: notification.dragDetails?.primaryVelocity,
+        ),
+      );
+    }
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
+    _dragAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    WidgetsBinding.instance.addObserver(this);
     final entry = widget.entry;
     _titleCtrl = TextEditingController(text: entry?.title);
     _tagsCtrl = TextEditingController();
@@ -159,11 +334,31 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (!_skipSaveDraftOnDispose) unawaited(_persistDraft());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (widget.entry == null && !_skipSaveDraftOnDispose) {
+      final topicId = widget.topic.id;
+      final payload = _draftPayload();
+      final hasContent = _hasMeaningfulNewContent();
+      unawaited(_writeDraft(topicId, hasContent ? payload : null));
+    }
+    _stopDragAnim();
+    _dragAnim.dispose();
+    _scrollController.dispose();
     _bodyFocusNode.dispose();
     _titleCtrl.dispose();
     _tagsCtrl.dispose();
-    _saveTimer?.cancel();
     _sheetTick.dispose();
     super.dispose();
   }
@@ -187,9 +382,13 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
           }
           _customMoodLabel = (draft['customMoodLabel'] as String?) ?? '';
           if (draft['weather'] is Map<String, dynamic>) {
-            _weather = Weather.fromJson(
-              draft['weather'] as Map<String, dynamic>,
-            );
+            try {
+              _weather = Weather.fromJson(
+                draft['weather'] as Map<String, dynamic>,
+              );
+            } catch (_) {
+              _weather = null;
+            }
           }
           if (draft['location'] is Map<String, dynamic>) {
             _location = Location.fromJson(
@@ -264,43 +463,54 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
     }
   }
 
-  // Debounced save timer
+  // New-entry drafts only, keyed by topicId — existing entries never overwrite.
   void _scheduleAutoSave() {
     if (widget.entry != null) return;
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(seconds: 2), () async {
-      if (!mounted) return;
-      // Only save if title has content or blocks have content
-      if (_titleCtrl.text.trim().isNotEmpty ||
-          _blocks.any((b) => b.content.trim().isNotEmpty)) {
-        await _saveDraftAndKeepEditor();
-      } else {
-        await _draft.init();
-        await _draft.clearDraft(widget.topic.id);
-        if (mounted) setState(() => _hasDraft = false);
-      }
+    _saveTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(_persistDraft());
     });
   }
 
-  Future<void> _saveDraftAndKeepEditor() async {
+  bool _draftHasContent() =>
+      _titleCtrl.text.trim().isNotEmpty ||
+      _blocks.any((b) => b.content.trim().isNotEmpty);
+
+  Map<String, dynamic> _draftPayload() => {
+    'title': _titleCtrl.text.trim(),
+    'tags': _currentTags(),
+    'mood': moodToName(_mood),
+    'customMoodLabel': _customMoodLabel,
+    'weather': _weather?.toJson(),
+    'location': _location.toJson(),
+    'bookmarked': _bookmarked,
+    'dateTime': _dateTime.toIso8601String(),
+    'blocks': [
+      for (final b in _blocks)
+        if (b.content.trim().isNotEmpty)
+          {'type': b.type.name, 'content': b.content},
+    ],
+  };
+
+  Future<void> _writeDraft(String topicId, Map<String, dynamic>? payload) async {
     await _draft.init();
-    final draftJson = {
-      'title': _titleCtrl.text.trim(),
-      'tags': _currentTags(),
-      'mood': moodToName(_mood),
-      'customMoodLabel': _customMoodLabel,
-      'weather': _weather.toJson(),
-      'location': _location.toJson(),
-      'bookmarked': _bookmarked,
-      'dateTime': _dateTime.toIso8601String(),
-      'blocks': [
-        for (final b in _blocks)
-          if (b.content.trim().isNotEmpty)
-            {'type': b.type.name, 'content': b.content},
-      ],
-    };
-    await _draft.saveDraft(widget.topic.id, json.encode(draftJson));
-    if (mounted) setState(() => _hasDraft = true);
+    if (payload == null) {
+      await _draft.clearDraft(topicId);
+      return;
+    }
+    await _draft.saveDraft(topicId, json.encode(payload));
+  }
+
+  Future<void> _persistDraft({bool forceMeaningful = false}) async {
+    if (widget.entry != null || _skipSaveDraftOnDispose) return;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    final hasContent = forceMeaningful
+        ? _hasMeaningfulNewContent()
+        : _draftHasContent();
+    final payload = hasContent ? _draftPayload() : null;
+    await _writeDraft(widget.topic.id, payload);
+    if (mounted) setState(() => _hasDraft = hasContent);
   }
 
   List<String> _currentTags() {
@@ -333,12 +543,21 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
       isBookmarked: _bookmarked,
       tags: _currentTags(),
     );
-    if (widget.entry == null) {
-      await svc.insertDiaryEntry(saved);
-      await _draft.init();
-      await _draft.clearDraft(widget.topic.id);
-    } else {
-      await svc.updateDiaryEntry(saved);
+    try {
+      if (widget.entry == null) {
+        await svc.insertDiaryEntry(saved);
+        await _draft.init();
+        await _draft.clearDraft(widget.topic.id);
+      } else {
+        await svc.updateDiaryEntry(saved);
+      }
+    } on StorageQuotaException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).storageQuotaError)),
+        );
+      }
+      return;
     }
     if (mounted && !widget.embedded && Navigator.canPop(context)) {
       Navigator.pop(context, true);
@@ -355,12 +574,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
       _titleCtrl.clear();
       _tagsCtrl.clear();
       _tags = [];
-      _mood = Mood.neutral;
+      _mood = null;
       _customMoodLabel = '';
-      _weather = const Weather(
-        condition: WeatherCondition.sunny,
-        source: WeatherSource.manual,
-      );
+      _weather = null;
       _location = const Location(name: '');
       _bookmarked = false;
       _blocks
@@ -379,12 +595,22 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
       final file = await picker.pickImage(
         source: ImageSource.gallery,
         requestFullMetadata: false,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 75,
       );
       if (file == null) return null;
       return await storage.saveImageBytes(
         await file.readAsBytes(),
         file.name.contains('.') ? '.${file.name.split('.').last}' : '.jpg',
       );
+    } on StorageQuotaException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).storageQuotaError)),
+        );
+      }
+      return null;
     } catch (_) {
       if (mounted) {
         final l10n = AppLocalizations.of(context);
@@ -405,6 +631,40 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
       LocationFetchStatus.timeout => l10n.gpsTimeout,
       _ => l10n.gpsUnavailable,
     };
+  }
+
+  Future<void> _refreshWeather(ContextService? ctx) async {
+    if (ctx == null || _gpsBusy) return;
+    final l10n = AppLocalizations.of(context);
+    final lat = _location.latitude;
+    final lon = _location.longitude;
+    if (lat == null || lon == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.gpsUnavailable)));
+      return;
+    }
+    setState(() => _gpsBusy = true);
+    try {
+      final weather = await ctx.fetchWeatherAuto(lat, lon);
+      if (!mounted) return;
+      if (weather != null) {
+        setState(() => _weather = weather);
+        _scheduleAutoSave();
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.weatherFetchFailed)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.weatherFetchFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _gpsBusy = false);
+    }
   }
 
   Future<void> _applyGps(ContextService? ctx) async {
@@ -432,17 +692,27 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
         final lon = result.location!.longitude;
         if (ctx.weatherAutoEnabled && lat != null && lon != null) {
           final weather = await ctx.fetchWeatherAuto(lat, lon);
-          if (weather != null && mounted) {
+          if (!mounted) return;
+          if (weather != null) {
             setState(() => _weather = weather);
             _scheduleAutoSave();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.weatherFetchFailed)),
+            );
           }
         }
       } else {
-        setState(() => _gpsStatus = _gpsMessage(l10n, result.status));
+        final msg = _gpsMessage(l10n, result.status);
+        setState(() => _gpsStatus = msg);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (_) {
       if (mounted) {
         setState(() => _gpsStatus = l10n.gpsUnavailable);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.gpsUnavailable)),
+        );
       }
     } finally {
       if (mounted) setState(() => _gpsBusy = false);
@@ -457,7 +727,12 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
     }
   }
 
-  Future<void> _onWeatherChanged(Weather w, ContextService? ctx) async {
+  Future<void> _onWeatherChanged(Weather? w, ContextService? ctx) async {
+    if (w == null) {
+      setState(() => _weather = null);
+      _scheduleAutoSave();
+      return;
+    }
     if (w.source == WeatherSource.auto && ctx != null) {
       final lat = _location.latitude;
       final lon = _location.longitude;
@@ -506,6 +781,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
         _applyGps(ctx);
       },
       onRefreshGps: () => _applyGps(ctx),
+      onRefreshWeather: () => _refreshWeather(ctx),
       onEditLocation: () async {
         final result = await showDialog<Location>(
           context: context,
@@ -549,12 +825,42 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
     );
   }
 
+  String _moodChipLabel(AppLocalizations l10n) {
+    final mood = _mood;
+    if (mood == null) return '';
+    if (mood == Mood.custom && _customMoodLabel.trim().isNotEmpty) {
+      return _customMoodLabel.trim();
+    }
+    return switch (mood) {
+      Mood.veryHappy => l10n.moodVeryHappy,
+      Mood.happy => l10n.moodHappy,
+      Mood.neutral => l10n.moodNeutral,
+      Mood.unhappy => l10n.moodUnhappy,
+      Mood.veryUnhappy => l10n.moodVeryUnhappy,
+      Mood.custom => l10n.moodCustom,
+    };
+  }
+
+  IconData _moodChipIcon() {
+    return switch (_mood) {
+      Mood.veryHappy => Icons.sentiment_very_satisfied_outlined,
+      Mood.happy => Icons.sentiment_satisfied_outlined,
+      Mood.neutral => Icons.sentiment_neutral_outlined,
+      Mood.unhappy => Icons.sentiment_dissatisfied_outlined,
+      Mood.veryUnhappy => Icons.sentiment_very_dissatisfied_outlined,
+      Mood.custom => Icons.edit_outlined,
+      null => Icons.mood_outlined,
+    };
+  }
+
   Widget _chip({
     required IconData icon,
     required String label,
     required Color accent,
+    VoidCallback? onTap,
+    VoidCallback? onDeleted,
   }) {
-    return Chip(
+    return InputChip(
       visualDensity: VisualDensity.compact,
       avatar: Icon(icon, size: 16, color: accent),
       label: Text(
@@ -563,6 +869,8 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontFamily: AppTheme.fontFamily),
       ),
+      onPressed: onTap,
+      onDeleted: onDeleted,
     );
   }
 
@@ -572,7 +880,13 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
     final glass = LiquidGlassTheme.of(context);
     final l10n = AppLocalizations.of(context);
     final tags = _currentTags();
-    final header = Padding(
+    final header = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragStart: _onSheetDragStart,
+      onVerticalDragUpdate: _onSheetDragUpdate,
+      onVerticalDragEnd: _onSheetDragEnd,
+      onVerticalDragCancel: _onSheetDragCancel,
+      child: Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppTheme.diaryHeaderHorizontalPadding,
         vertical: 8,
@@ -582,7 +896,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
           LiquidGlassIconButton(
             icon: Icons.close,
             tooltip: l10n.closeLabel,
-            onPressed: _requestClose,
+            onPressed: _handleClose,
           ),
           Expanded(
             child: Column(
@@ -600,27 +914,29 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
                   onTap: _pickDateTime,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            DateFormatters.fullDateTime(context, _dateTime),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontFamily: AppTheme.fontFamily,
-                              fontSize: 12,
-                              color: AppTheme.textSecondary,
+                    child: Center(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              DateFormatters.fullDateTime(context, _dateTime),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontFamily,
+                                fontSize: 12,
+                                color: AppTheme.textSecondary,
+                              ),
                             ),
                           ),
-                        ),
-                        const Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 16,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ],
+                          const Icon(
+                            Icons.keyboard_arrow_down,
+                            size: 16,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -640,11 +956,15 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
           ),
         ],
       ),
+      ),
     );
 
     final body = PaperEditorSurface(
       child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
+        builder: (context, constraints) => NotificationListener<ScrollNotification>(
+          onNotification: _onEditorScroll,
+          child: SingleChildScrollView(
+          controller: _scrollController,
           padding: const EdgeInsets.only(bottom: 96),
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -654,45 +974,51 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_location.name.trim().isNotEmpty ||
-                      tags.isNotEmpty ||
-                      _bookmarked)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          if (_location.name.trim().isNotEmpty)
-                            _chip(
-                              icon: Icons.place_outlined,
-                              label: _location.name,
-                              accent: theme.accent,
-                            ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTheme.diaryContentHorizontalPadding,
+                      0,
+                      AppTheme.diaryContentHorizontalPadding,
+                      8,
+                    ),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (_location.name.trim().isNotEmpty)
                           _chip(
-                            icon: weatherConditionIcon(_weather.condition),
+                            icon: Icons.place_outlined,
+                            label: _location.name,
+                            accent: theme.accent,
+                            onTap: () =>
+                                _openToolSheet((_) => _moodWeatherBar(context)),
+                          ),
+                        if (_weather != null)
+                          _chip(
+                            icon: weatherConditionIcon(_weather!.condition),
                             label: weatherConditionLabel(
                               l10n,
-                              _weather.condition,
+                              _weather!.condition,
                             ),
                             accent: theme.accent,
+                            onTap: () =>
+                                _openToolSheet((_) => _moodWeatherBar(context)),
+                            onDeleted: () {
+                              setState(() => _weather = null);
+                              _scheduleAutoSave();
+                            },
                           ),
+                        if (_mood != null)
                           _chip(
-                            icon: Icons.mood_outlined,
-                            label: _customMoodLabel.isNotEmpty
-                                ? _customMoodLabel
-                                : l10n.moodLabel,
+                            icon: _moodChipIcon(),
+                            label: _moodChipLabel(l10n),
                             accent: theme.accent,
+                            onTap: () =>
+                                _openToolSheet((_) => _moodWeatherBar(context)),
                           ),
-                          for (final tag in tags)
-                            _chip(
-                              icon: Icons.local_offer_outlined,
-                              label: tag,
-                              accent: theme.accent,
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
+                  ),
                   Material(
                     color: glass.sheetBackground,
                     child: Padding(
@@ -828,6 +1154,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
               ),
             ),
           ),
+          ),
         ),
       ),
     );
@@ -876,7 +1203,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
               toolIcon(
                 icon: Icons.mood_outlined,
                 tooltip: l10n.moodLabel,
-                active: true,
+                active: _mood != null,
                 onPressed: () =>
                     _openToolSheet((_) => _moodWeatherBar(context)),
               ),
@@ -890,7 +1217,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
               toolIcon(
                 icon: Icons.wb_cloudy_outlined,
                 tooltip: l10n.weatherLabel,
-                active: true,
+                active: _weather != null,
                 onPressed: () =>
                     _openToolSheet((_) => _moodWeatherBar(context)),
               ),
@@ -994,9 +1321,166 @@ class _DiaryEditorTabState extends State<DiaryEditorTab> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _requestClose();
+        if (!didPop) _handleClose();
       },
-      child: SheetDismissible(child: scaffold),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: FractionallySizedBox(
+          heightFactor: 0.92,
+          widthFactor: 1,
+          child: Transform.translate(
+            key: const Key('editor_sheet_drag'),
+            offset: Offset(0, _dragOffset),
+            child: Material(
+              color: glass.sheetBackground,
+              elevation: 0,
+              shadowColor: Colors.transparent,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SheetDismissible(
+                onVerticalDragStart: _onSheetDragStart,
+                onVerticalDragUpdate: _onSheetDragUpdate,
+                onVerticalDragEnd: _onSheetDragEnd,
+                onVerticalDragCancel: _onSheetDragCancel,
+                child: scaffold,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloseConfirmDialog extends StatelessWidget {
+  const _CloseConfirmDialog({required this.isNew, required this.l10n});
+
+  final bool isNew;
+  final AppLocalizations l10n;
+
+  static const _buttonRadius = BorderRadius.all(Radius.circular(14));
+  static const _buttonMinSize = Size.fromHeight(48);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final title = isNew ? l10n.saveDraftTitle : l10n.discardChangesTitle;
+    final message = isNew ? l10n.saveDraftMessage : l10n.discardChangesMessage;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              if (isNew) ...[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton(
+                      key: const Key('save_draft_action'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: _buttonMinSize,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: _buttonRadius,
+                        ),
+                      ),
+                      onPressed: () =>
+                          Navigator.pop(context, _CloseAction.saveDraft),
+                      child: Text(l10n.saveDraftAction),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.tonal(
+                      key: const Key('continue_writing_action'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: _buttonMinSize,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: _buttonRadius,
+                        ),
+                      ),
+                      onPressed: () =>
+                          Navigator.pop(context, _CloseAction.keep),
+                      child: Text(l10n.continueWriting),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      key: const Key('discard_changes_action'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.error,
+                        minimumSize: _buttonMinSize,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: _buttonRadius,
+                        ),
+                      ),
+                      onPressed: () =>
+                          Navigator.pop(context, _CloseAction.discard),
+                      child: Text(l10n.discardChangesAction),
+                    ),
+                  ],
+                ),
+              ] else
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonal(
+                        key: const Key('continue_writing_action'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: _buttonMinSize,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: _buttonRadius,
+                          ),
+                        ),
+                        onPressed: () =>
+                            Navigator.pop(context, _CloseAction.keep),
+                        child: Text(l10n.continueWriting),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        key: const Key('discard_changes_action'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: scheme.error,
+                          foregroundColor: scheme.onError,
+                          minimumSize: _buttonMinSize,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: _buttonRadius,
+                          ),
+                        ),
+                        onPressed: () =>
+                            Navigator.pop(context, _CloseAction.discard),
+                        child: Text(l10n.discardChangesAction),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

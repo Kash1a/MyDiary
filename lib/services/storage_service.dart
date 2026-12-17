@@ -9,6 +9,10 @@ import 'package:uuid/uuid.dart';
 import '../platform/io_bridge.dart'
     if (dart.library.io) '../platform/io_bridge_io.dart';
 
+class StorageQuotaException implements Exception {
+  const StorageQuotaException();
+}
+
 /// Stores images under the app documents directory as relative paths.
 class StorageService {
   StorageService({this.documentsDir});
@@ -49,10 +53,18 @@ class StorageService {
 
   Future<void> writeImageBytes(String relativePath, Uint8List bytes) async {
     if (kIsWeb) {
-      await (await SharedPreferences.getInstance()).setString(
-        'image:$relativePath',
-        base64Encode(bytes),
-      );
+      try {
+        final ok = await (await SharedPreferences.getInstance()).setString(
+          'image:$relativePath',
+          base64Encode(bytes),
+        );
+        if (!ok) throw const StorageQuotaException();
+      } catch (e) {
+        if (e is StorageQuotaException) rethrow;
+        final msg = e.toString().toLowerCase();
+        if (msg.contains('quota')) throw const StorageQuotaException();
+        rethrow;
+      }
       return;
     }
     final file = await getImageFile(relativePath);

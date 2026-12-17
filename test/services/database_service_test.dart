@@ -319,6 +319,10 @@ void main() {
     expect(again!.title, 'new');
     expect(again.updatedAt.year, 2027);
     expect(again.createdAt.year, 2025);
+    expect(again.isBookmarked, isTrue);
+
+    final saved = await svc.watchDiaryEntries(bookmarkedFilterId).first;
+    expect(saved.map((e) => e.id), contains(id));
   });
 
   test('delete entry removes blocks too', () async {

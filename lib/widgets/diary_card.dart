@@ -146,13 +146,14 @@ class DiaryCard extends StatelessWidget {
                                       .onSurfaceVariant,
                                 ),
                               ),
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: _weatherIcon(
-                                entry.weather.condition,
-                                colors.onSurfaceVariant,
+                            if (entry.weather != null)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: _weatherIcon(
+                                  entry.weather!.condition,
+                                  colors.onSurfaceVariant,
+                                ),
                               ),
-                            ),
                             if (entry.hasPhoto)
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),

@@ -71,6 +71,7 @@ void main() {
       expect(json['tags'], isEmpty);
 
       final back = DiaryEntry.fromJson(json);
+      expect(back.isBookmarked, isFalse);
       expect(back.id, e.id);
       expect(back.mood, Mood.happy);
       expect(back.blocks.length, 2);

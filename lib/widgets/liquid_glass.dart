@@ -167,17 +167,22 @@ class _SheetSimulation extends Simulation {
 }
 
 class LiquidGlassSheetRoute<T> extends PageRouteBuilder<T> {
-  LiquidGlassSheetRoute({required WidgetBuilder builder})
-    : super(
-        opaque: false,
-        barrierDismissible: true,
-        barrierColor: const Color(0x4D000000),
-        barrierLabel: 'Dismiss',
-        transitionDuration: const Duration(milliseconds: 220),
-        reverseTransitionDuration: const Duration(milliseconds: 180),
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            builder(context),
-      );
+  LiquidGlassSheetRoute({
+    required WidgetBuilder builder,
+    this.enableDrag = true,
+    super.barrierDismissible = true,
+  }) : super(
+         opaque: false,
+         barrierColor: const Color(0x4D000000),
+         barrierLabel: 'Dismiss',
+         transitionDuration: const Duration(milliseconds: 220),
+         reverseTransitionDuration: const Duration(milliseconds: 180),
+         pageBuilder: (context, animation, secondaryAnimation) =>
+             builder(context),
+       );
+
+  /// When false, the sheet is not dragged by the route (use a custom handle).
+  final bool enableDrag;
 
   @override
   Curve get barrierCurve => Curves.linear;
@@ -222,18 +227,22 @@ class LiquidGlassSheetRoute<T> extends PageRouteBuilder<T> {
           position: animation.drive(
             Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero),
           ),
-          child: _DraggableSheet(
-            controller: controller!,
-            route: this,
-            child: RepaintBoundary(
+          child: () {
+            final sheet = RepaintBoundary(
               child: Material(
                 color: glass.sheetBackground,
                 borderRadius: radius,
                 clipBehavior: Clip.antiAlias,
                 child: child,
               ),
-            ),
-          ),
+            );
+            if (!enableDrag) return sheet;
+            return _DraggableSheet(
+              controller: controller!,
+              route: this,
+              child: sheet,
+            );
+          }(),
         ),
       ),
     );

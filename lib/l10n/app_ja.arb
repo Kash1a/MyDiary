@@ -28,11 +28,14 @@
   "gradientSwap": "色を入れ替え",
   "backgroundImageError": "画像を選択できません",
   "photoPickError": "写真を追加できません",
+  "storageQuotaError": "ブラウザの保存容量がいっぱいです。小さい写真を選んでください。",
+  "weatherNone": "選択しない",
   "gpsFetching": "位置情報を取得中…",
   "gpsDisabled": "GPSがオフです",
   "gpsPermissionDenied": "位置情報の権限が拒否されました",
   "gpsTimeout": "GPSを取得できませんでした",
   "gpsUnavailable": "位置情報を取得できません",
+  "weatherFetchFailed": "天気を取得できません",
   "refreshGps": "GPSを更新",
   "weatherLabel": "天気",
   "weatherPartlyCloudy": "晴れ時々曇り",
@@ -87,6 +90,10 @@
   "deleteLabel": "削除",
   "cancelLabel": "キャンセル",
   "bookmarkLabel": "ブックマーク",
+  "savedLabel": "保存済み",
+  "bookmarkSaved": "思い出を保存しました",
+  "bookmarkRemoved": "保存を解除しました",
+  "noBookmarksYet": "保存した思い出はまだありません",
   "previousEntry": "前の記事",
   "nextEntry": "次の記事",
   "moodLabel": "気分",
@@ -159,9 +166,48 @@
   "lightnessLabel": "明度",
   "screenshotProtect": "スクリーンショットを防ぐ",
   "discardChangesTitle": "保存していない変更を破棄しますか？",
+  "discardChangesMessage": "破棄すると、保存していない変更は失われます。",
   "discardChangesAction": "変更を破棄",
   "continueWriting": "編集を続ける",
+  "saveDraftTitle": "下書きを保存しますか？",
+  "saveDraftMessage": "あとで続きを書くために保存するか、この変更を破棄できます。",
+  "saveDraftAction": "下書きを保存",
+  "saveDraftSaved": "下書きを保存しました",
   "unencryptedBackupWarning": "バックアップは暗号化されていません。ファイルを持つ人は誰でもデータを読むことができます。",
   "sensitiveLocationWarning": " 詳細な住所または座標が含まれています。",
-  "incorrectPin": "PINが正しくありません"
+  "incorrectPin": "PINが正しくありません",
+  "createPin": "PINを作成",
+  "changePin": "PINを変更",
+  "removePin": "PINを削除",
+  "pinNotSet": "PINは設定されていません",
+  "pinAlreadySet": "PINはすでに設定されています",
+  "confirmPin": "PINの確認",
+  "currentPin": "現在のPIN",
+  "newPin": "新しいPIN",
+  "pinLengthError": "PINは4〜6桁の数字です",
+  "pinMismatch": "PINが一致しません",
+  "pinRemoved": "PINを削除しました",
+  "lockoutTryAgain": "{seconds}秒後に再試行してください",
+  "@lockoutTryAgain": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "usePinInstead": "PINでロックを解除してください",
+  "forgotPin": "PINを忘れましたか？",
+  "noDeviceLockTitle": "端末ロックがありません",
+  "noDeviceLockBody": "端末に画面ロックがないため、システム経由でPINを復元できません。アプリを初期化するとすべての日記データが削除されます。",
+  "resetAppDeleteAll": "アプリを初期化（全データを削除）",
+  "resetAppConfirmHint": "確認のため {word} と入力",
+  "@resetAppConfirmHint": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "resetAppConfirmWord": "RESET",
+  "deviceUnlockReason": "端末ロックでアプリのPINをリセットします"
 }

@@ -29,6 +29,74 @@ class SettingsScreen extends StatelessWidget {
     } catch (_) {}
   }
 
+  Future<void> _openPinMenu(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final choice = await showModalBottomSheet<PinMenuChoice>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('pin_action_create'),
+              leading: const Icon(Icons.lock_outline),
+              title: Text(l10n.createPin),
+              onTap: () => Navigator.pop(ctx, PinMenuChoice.create),
+            ),
+            ListTile(
+              key: const Key('pin_action_change'),
+              leading: const Icon(Icons.lock_reset),
+              title: Text(l10n.changePin),
+              onTap: () => Navigator.pop(ctx, PinMenuChoice.change),
+            ),
+            ListTile(
+              key: const Key('pin_action_remove'),
+              leading: const Icon(Icons.lock_open),
+              title: Text(l10n.removePin),
+              onTap: () => Navigator.pop(ctx, PinMenuChoice.remove),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || choice == null) return;
+    final auth = context.read<AuthService?>();
+    final hasPin = auth != null && await auth.isPinSet();
+    if (!context.mounted) return;
+    switch (resolvePinMenu(hasPin, choice)) {
+      case PinMenuResult.noPin:
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.pinNotSet)));
+      case PinMenuResult.alreadySet:
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.pinAlreadySet)));
+      case PinMenuResult.create:
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const SetPinScreen(mode: PinSetupMode.create),
+          ),
+        );
+      case PinMenuResult.change:
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const SetPinScreen(mode: PinSetupMode.change),
+          ),
+        );
+      case PinMenuResult.remove:
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const SetPinScreen(mode: PinSetupMode.remove),
+          ),
+        );
+    }
+  }
+
   void _openSheet(BuildContext context, Widget child) {
     showModalBottomSheet<void>(
       context: context,
@@ -244,14 +312,10 @@ class SettingsScreen extends StatelessWidget {
             ),
             _card(context, [
               ListTile(
+                key: const Key('pin_settings'),
                 leading: const Icon(Icons.lock_outline),
                 title: Text(l10n.pin),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SetPinScreen()),
-                  );
-                },
+                onTap: () => _openPinMenu(context),
               ),
               ListTile(
                 leading: const Icon(Icons.person_outline),

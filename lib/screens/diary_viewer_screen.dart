@@ -73,8 +73,17 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
   Future<void> _toggleBookmark() async {
     final entry = _entry;
     if (entry == null) return;
+    final l10n = AppLocalizations.of(context);
+    final next = !entry.isBookmarked;
     final svc = context.read<DatabaseService>();
-    await svc.setBookmarked(entry.id, !entry.isBookmarked);
+    await svc.setBookmarked(entry.id, next);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(next ? l10n.bookmarkSaved : l10n.bookmarkRemoved),
+        duration: const Duration(seconds: 2),
+      ),
+    );
     await _load();
   }
 
@@ -110,15 +119,17 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
     final entry = _entry;
     final topic = _topic;
     if (entry == null || topic == null) return;
-    Navigator.of(context)
-        .push<bool>(
-          LiquidGlassSheetRoute(
-            builder: (_) => DiaryEditorTab(topic: topic, entry: entry),
-          ),
-        )
-        .then((saved) {
-          if (saved == true && mounted) _load();
-        });
+    showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      isScrollControlled: true,
+      enableDrag: false,
+      isDismissible: false,
+      builder: (_) => DiaryEditorTab(topic: topic, entry: entry),
+    ).then((saved) {
+      if (saved == true && mounted) _load();
+    });
   }
 
   Future<void> _go(int delta) async {
@@ -132,11 +143,13 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
     await _load();
   }
 
-  String _moodLabel(AppLocalizations l10n, DiaryEntry entry) {
-    if (entry.mood == Mood.custom && entry.customMoodLabel.isNotEmpty) {
+  String? _moodLabel(AppLocalizations l10n, DiaryEntry entry) {
+    final mood = entry.mood;
+    if (mood == null) return null;
+    if (mood == Mood.custom && entry.customMoodLabel.isNotEmpty) {
       return entry.customMoodLabel;
     }
-    return switch (entry.mood) {
+    return switch (mood) {
       Mood.veryHappy => l10n.moodVeryHappy,
       Mood.happy => l10n.moodHappy,
       Mood.neutral => l10n.moodNeutral,
@@ -165,13 +178,15 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
     final hasPrev = index > 0;
     final hasNext = index >= 0 && index < _siblings.length - 1;
     final moodLabel = _moodLabel(l10n, entry);
-    final weatherLabel = weatherConditionLabel(l10n, entry.weather.condition);
+    final weatherLabel = entry.weather == null
+        ? null
+        : weatherConditionLabel(l10n, entry.weather!.condition);
     final reduce = MediaQuery.disableAnimationsOf(context);
 
     return SheetDismissible(
-      child: ColoredBox(
-        color: glass.sheetBackground,
-        child: SafeArea(
+      child: Scaffold(
+        backgroundColor: glass.sheetBackground,
+        body: SafeArea(
           child: Column(
             children: [
               Padding(
@@ -326,33 +341,23 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
                               icon: Icons.place_outlined,
                               label: entry.location.name,
                             ),
-                          _Meta(
-                            icon: weatherConditionIcon(entry.weather.condition),
-                            label: weatherLabel,
-                          ),
-                          _Meta(
-                            icon: Icons.mood_outlined,
-                            label: moodLabel,
-                            key: entry.mood == Mood.custom
-                                ? const Key('custom_mood_label')
-                                : null,
-                          ),
+                          if (weatherLabel != null)
+                            _Meta(
+                              icon: weatherConditionIcon(
+                                entry.weather!.condition,
+                              ),
+                              label: weatherLabel,
+                            ),
+                          if (moodLabel != null)
+                            _Meta(
+                              icon: Icons.mood_outlined,
+                              label: moodLabel,
+                              key: entry.mood == Mood.custom
+                                  ? const Key('custom_mood_label')
+                                  : null,
+                            ),
                         ],
                       ),
-                      if (entry.tags.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Wrap(
-                          alignment: WrapAlignment.start,
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final tag in entry.tags)
-                              TagChip(
-                                label: tag.startsWith('#') ? tag : '#$tag',
-                              ),
-                          ],
-                        ),
-                      ],
                       const SizedBox(height: 20),
                       for (final block in entry.blocks) ...[
                         if (block.type == BlockType.text)
@@ -412,6 +417,20 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
                               },
                             ),
                           ),
+                      ],
+                      if (entry.tags.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.start,
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final tag in entry.tags)
+                              TagChip(
+                                label: tag.startsWith('#') ? tag : '#$tag',
+                              ),
+                          ],
+                        ),
                       ],
                     ],
                   ),

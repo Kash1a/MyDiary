@@ -265,6 +265,18 @@ abstract class AppLocalizations {
   /// **'Không thể thêm ảnh'**
   String get photoPickError;
 
+  /// No description provided for @storageQuotaError.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bộ nhớ trình duyệt đã đầy. Hãy chọn ảnh nhỏ hơn.'**
+  String get storageQuotaError;
+
+  /// No description provided for @weatherNone.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không chọn'**
+  String get weatherNone;
+
   /// No description provided for @gpsFetching.
   ///
   /// In vi, this message translates to:
@@ -294,6 +306,12 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Không lấy được vị trí'**
   String get gpsUnavailable;
+
+  /// No description provided for @weatherFetchFailed.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không lấy được thời tiết'**
+  String get weatherFetchFailed;
 
   /// No description provided for @refreshGps.
   ///
@@ -618,6 +636,30 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Đánh dấu'**
   String get bookmarkLabel;
+
+  /// No description provided for @savedLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã lưu'**
+  String get savedLabel;
+
+  /// No description provided for @bookmarkSaved.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã lưu kỷ niệm'**
+  String get bookmarkSaved;
+
+  /// No description provided for @bookmarkRemoved.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã bỏ lưu'**
+  String get bookmarkRemoved;
+
+  /// No description provided for @noBookmarksYet.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa có kỷ niệm nào được lưu'**
+  String get noBookmarksYet;
 
   /// No description provided for @previousEntry.
   ///
@@ -1051,6 +1093,12 @@ abstract class AppLocalizations {
   /// **'Hủy các thay đổi chưa lưu?'**
   String get discardChangesTitle;
 
+  /// No description provided for @discardChangesMessage.
+  ///
+  /// In vi, this message translates to:
+  /// **'Những thay đổi chưa lưu sẽ bị mất nếu bạn hủy.'**
+  String get discardChangesMessage;
+
   /// No description provided for @discardChangesAction.
   ///
   /// In vi, this message translates to:
@@ -1062,6 +1110,30 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Tiếp tục viết'**
   String get continueWriting;
+
+  /// No description provided for @saveDraftTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Lưu bản nháp?'**
+  String get saveDraftTitle;
+
+  /// No description provided for @saveDraftMessage.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bạn có thể lưu lại để viết tiếp sau hoặc hủy bỏ thay đổi này.'**
+  String get saveDraftMessage;
+
+  /// No description provided for @saveDraftAction.
+  ///
+  /// In vi, this message translates to:
+  /// **'Lưu bản nháp'**
+  String get saveDraftAction;
+
+  /// No description provided for @saveDraftSaved.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã lưu bản nháp'**
+  String get saveDraftSaved;
 
   /// No description provided for @unencryptedBackupWarning.
   ///
@@ -1080,6 +1152,126 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Sai PIN'**
   String get incorrectPin;
+
+  /// No description provided for @createPin.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tạo mã PIN'**
+  String get createPin;
+
+  /// No description provided for @changePin.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thay đổi mã PIN'**
+  String get changePin;
+
+  /// No description provided for @removePin.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xóa mã PIN'**
+  String get removePin;
+
+  /// No description provided for @pinNotSet.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không có mã PIN'**
+  String get pinNotSet;
+
+  /// No description provided for @pinAlreadySet.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã có mã PIN'**
+  String get pinAlreadySet;
+
+  /// No description provided for @confirmPin.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xác nhận mã PIN'**
+  String get confirmPin;
+
+  /// No description provided for @currentPin.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mã PIN hiện tại'**
+  String get currentPin;
+
+  /// No description provided for @newPin.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mã PIN mới'**
+  String get newPin;
+
+  /// No description provided for @pinLengthError.
+  ///
+  /// In vi, this message translates to:
+  /// **'PIN phải gồm 4–6 chữ số'**
+  String get pinLengthError;
+
+  /// No description provided for @pinMismatch.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mã PIN không khớp'**
+  String get pinMismatch;
+
+  /// No description provided for @pinRemoved.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã xóa mã PIN'**
+  String get pinRemoved;
+
+  /// No description provided for @lockoutTryAgain.
+  ///
+  /// In vi, this message translates to:
+  /// **'Vui lòng thử lại sau {seconds} giây'**
+  String lockoutTryAgain(int seconds);
+
+  /// No description provided for @usePinInstead.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hãy đăng nhập bằng mã PIN'**
+  String get usePinInstead;
+
+  /// No description provided for @forgotPin.
+  ///
+  /// In vi, this message translates to:
+  /// **'Quên mã PIN?'**
+  String get forgotPin;
+
+  /// No description provided for @noDeviceLockTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa có khóa màn hình'**
+  String get noDeviceLockTitle;
+
+  /// No description provided for @noDeviceLockBody.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thiết bị chưa cài khóa màn hình nên không thể khôi phục PIN qua hệ thống. Bạn có thể đặt lại ứng dụng, thao tác này sẽ xóa toàn bộ dữ liệu nhật ký.'**
+  String get noDeviceLockBody;
+
+  /// No description provided for @resetAppDeleteAll.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đặt lại ứng dụng (Xóa toàn bộ dữ liệu)'**
+  String get resetAppDeleteAll;
+
+  /// No description provided for @resetAppConfirmHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Gõ {word} để xác nhận'**
+  String resetAppConfirmHint(String word);
+
+  /// No description provided for @resetAppConfirmWord.
+  ///
+  /// In vi, this message translates to:
+  /// **'XOA'**
+  String get resetAppConfirmWord;
+
+  /// No description provided for @deviceUnlockReason.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xác nhận bằng khóa màn hình để đặt lại mã PIN ứng dụng'**
+  String get deviceUnlockReason;
 }
 
 class _AppLocalizationsDelegate

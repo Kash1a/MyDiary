@@ -42,6 +42,26 @@ void main() {
     });
   });
 
+  group('optional weather', () {
+    test('fromJson omits weather when missing or empty', () {
+      final json = {
+        'id': 'd1',
+        'topic_id': 't1',
+        'created_at': '2026-01-01T00:00:00.000Z',
+        'updated_at': '2026-01-01T00:00:00.000Z',
+        'title': 'x',
+        'mood': 'neutral',
+        'location': {'name': ''},
+        'blocks': <dynamic>[],
+      };
+      expect(DiaryEntry.fromJson(json).weather, isNull);
+      expect(
+        DiaryEntry.fromJson({...json, 'weather': <String, dynamic>{}}).weather,
+        isNull,
+      );
+    });
+  });
+
   group('Mood expansion', () {
     test('parses 5 levels and custom', () {
       expect(moodFromName('very_happy'), Mood.veryHappy);
@@ -50,6 +70,22 @@ void main() {
       expect(moodFromName('unhappy'), Mood.unhappy);
       expect(moodFromName('very_unhappy'), Mood.veryUnhappy);
       expect(moodFromName('custom'), Mood.custom);
+      expect(moodFromName(null), isNull);
+      expect(moodFromName(''), isNull);
+    });
+
+    test('fromJson leaves mood unset when missing or empty', () {
+      final json = {
+        'id': 'd1',
+        'topic_id': 't1',
+        'created_at': '2026-01-01T00:00:00.000Z',
+        'updated_at': '2026-01-01T00:00:00.000Z',
+        'title': 'x',
+        'location': {'name': ''},
+        'blocks': <dynamic>[],
+      };
+      expect(DiaryEntry.fromJson(json).mood, isNull);
+      expect(DiaryEntry.fromJson({...json, 'mood': ''}).mood, isNull);
     });
 
     test('round-trips custom mood label including empty', () {

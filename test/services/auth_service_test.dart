@@ -1,14 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:my_diary/services/auth_service.dart';
 
 void main() {
   late AuthService auth;
   late DateTime now;
+  late MemoryAuthStore store;
 
   setUp(() async {
     now = DateTime.utc(2026, 1, 1);
+    store = MemoryAuthStore();
     auth = AuthService(
-      store: MemoryAuthStore(),
+      store: store,
       pbkdf2Iterations: 1000,
       clock: () => now,
       biometricFn: () async => true,
@@ -31,44 +34,185 @@ void main() {
     expect(await auth.verifyPin('0000'), isFalse);
   });
 
-  test('failed attempts lock out even the correct PIN', () async {
+  test('clearPin removes stored PIN', () async {
+    expect(await auth.setPin('2468'), isTrue);
+    await auth.clearPin();
+    expect(await auth.isPinSet(), isFalse);
+    expect(auth.pinLength, isNull);
+    expect(await auth.verifyPin('2468'), isFalse);
+  });
+
+  test('5 wrong PINs lock for 10s, then 30s, then 60s', () async {
     await auth.setPin('1111');
-    expect(await auth.verifyPin('0000'), isFalse);
-    expect(auth.getFailedAttempts(), 1);
-    expect(auth.lockoutDuration.inSeconds, 1);
-    now = now.add(const Duration(seconds: 2));
-    expect(await auth.verifyPin('0000'), isFalse);
-    expect(auth.lockoutDuration.inSeconds, 2);
-    now = now.add(const Duration(seconds: 3));
-    expect(await auth.verifyPin('0000'), isFalse);
-    expect(auth.lockoutDuration.inSeconds, 4);
-    now = now.add(const Duration(seconds: 5));
-    expect(await auth.verifyPin('0000'), isFalse);
-    expect(auth.lockoutDuration.inSeconds, 8);
-    now = now.add(const Duration(seconds: 9));
-    expect(await auth.verifyPin('0000'), isFalse);
-    expect(auth.getFailedAttempts(), 5);
-    expect(auth.lockoutDuration.inSeconds, 900);
+    for (var i = 0; i < 5; i++) {
+      expect(await auth.verifyPin('0000'), isFalse);
+    }
+    expect(auth.failedAttemptsInRound, 0);
+    expect(auth.lockoutRound, 1);
+    expect(auth.lockoutDuration.inSeconds, 10);
     expect(auth.isLocked, isTrue);
     expect(await auth.verifyPin('1111'), isFalse);
-    expect(await auth.authenticateBiometric(), isTrue);
-    now = now.add(const Duration(minutes: 15, seconds: 1));
+    expect(auth.failedAttemptsInRound, 0);
+
+    now = now.add(const Duration(seconds: 11));
     expect(auth.isLocked, isFalse);
+    for (var i = 0; i < 5; i++) {
+      expect(await auth.verifyPin('0000'), isFalse);
+    }
+    expect(auth.lockoutRound, 2);
+    expect(auth.lockoutDuration.inSeconds, 30);
+    expect(auth.isLocked, isTrue);
+
+    now = now.add(const Duration(seconds: 31));
+    for (var i = 0; i < 5; i++) {
+      expect(await auth.verifyPin('0000'), isFalse);
+    }
+    expect(auth.lockoutRound, 3);
+    expect(auth.lockoutDuration.inSeconds, 60);
+
+    now = now.add(const Duration(seconds: 61));
+    for (var i = 0; i < 5; i++) {
+      expect(await auth.verifyPin('0000'), isFalse);
+    }
+    expect(auth.lockoutRound, 4);
+    expect(auth.lockoutDuration.inSeconds, 300);
+
+    now = now.add(const Duration(seconds: 301));
+    for (var i = 0; i < 5; i++) {
+      expect(await auth.verifyPin('0000'), isFalse);
+    }
+    expect(auth.lockoutRound, 5);
+    expect(auth.lockoutDuration.inSeconds, 300);
+    expect(auth.isLocked, isTrue);
+  });
+
+  test('lockoutSecondsForRound is 300 from round 4 onward', () {
+    expect(AuthService.lockoutSecondsForRound(1), 10);
+    expect(AuthService.lockoutSecondsForRound(2), 30);
+    expect(AuthService.lockoutSecondsForRound(3), 60);
+    expect(AuthService.lockoutSecondsForRound(4), 300);
+    expect(AuthService.lockoutSecondsForRound(9), 300);
+  });
+
+  test('device credential recovery clears PIN and lockout, keeps store data',
+      () async {
+    await store.write('diary_keep', 'entry');
+    await auth.setPin('1111');
+    for (var i = 0; i < 5; i++) {
+      await auth.verifyPin('0000');
+    }
+    expect(auth.isLocked, isTrue);
+
+    auth = AuthService(
+      store: store,
+      pbkdf2Iterations: 1000,
+      clock: () => now,
+      deviceSupportedFn: () async => true,
+      deviceCredentialFn: () async => true,
+    );
+    await auth.init();
+    expect(await auth.recoverForgottenPin(), isTrue);
+    expect(auth.lastDeviceAuthBiometricOnly, isFalse);
+    expect(await auth.isPinSet(), isFalse);
+    expect(auth.failedAttemptsInRound, 0);
+    expect(auth.lockoutRound, 0);
+    expect(auth.lockoutUntilEpochMs, isNull);
+    expect(auth.isLocked, isFalse);
+    expect(await store.read('diary_keep'), 'entry');
+  });
+
+  test('recoverForgottenPin fails safely when device has no lock', () async {
+    await auth.setPin('1111');
+    auth = AuthService(
+      store: store,
+      pbkdf2Iterations: 1000,
+      clock: () => now,
+      deviceSupportedFn: () async => false,
+      deviceCredentialFn: () async => true,
+    );
+    await auth.init();
+    expect(await auth.recoverForgottenPin(), isFalse);
+    expect(await auth.isPinSet(), isTrue);
+  });
+
+  test('lockout state is restored from storage', () async {
+    await auth.setPin('1111');
+    for (var i = 0; i < 5; i++) {
+      await auth.verifyPin('0000');
+    }
+    expect(auth.isLocked, isTrue);
+
+    final restored = AuthService(
+      store: store,
+      pbkdf2Iterations: 1000,
+      clock: () => now,
+    );
+    await restored.init();
+    expect(restored.lockoutRound, 1);
+    expect(restored.isLocked, isTrue);
+    expect(restored.lockoutRemaining.inSeconds, 10);
+  });
+
+  test('correct PIN resets lockout counters', () async {
+    await auth.setPin('1111');
+    for (var i = 0; i < 3; i++) {
+      await auth.verifyPin('0000');
+    }
+    expect(auth.failedAttemptsInRound, 3);
     expect(await auth.verifyPin('1111'), isTrue);
-    expect(auth.getFailedAttempts(), 0);
+    expect(auth.failedAttemptsInRound, 0);
+    expect(auth.lockoutRound, 0);
+    expect(auth.isLocked, isFalse);
   });
 
   test('attempts during lockout do not increase the counter', () async {
     await auth.setPin('1111');
     for (var i = 0; i < 5; i++) {
       await auth.verifyPin('0000');
-      if (i < 4) {
-        now = now.add(auth.lockoutDuration + const Duration(milliseconds: 1));
-      }
     }
-    expect(auth.getFailedAttempts(), 5);
+    expect(auth.lockoutRound, 1);
     expect(auth.isLocked, isTrue);
     expect(await auth.verifyPin('0000'), isFalse);
-    expect(auth.getFailedAttempts(), 5);
+    expect(auth.lockoutRound, 1);
+    expect(auth.failedAttemptsInRound, 0);
+  });
+
+  test('biometric locks after 3 failures', () async {
+    var fails = 0;
+    auth = AuthService(
+      store: MemoryAuthStore(),
+      pbkdf2Iterations: 1000,
+      clock: () => now,
+      biometricFn: () async {
+        fails += 1;
+        return false;
+      },
+    );
+    await auth.init();
+    await auth.setPin('1111');
+    expect(await auth.authenticateBiometric(), isFalse);
+    expect(await auth.authenticateBiometric(), isFalse);
+    expect(auth.biometricLocked, isFalse);
+    expect(await auth.authenticateBiometric(), isFalse);
+    expect(auth.biometricLocked, isTrue);
+    expect(auth.biometricFails, 3);
+    expect(await auth.authenticateBiometric(), isFalse);
+    expect(fails, 3);
+  });
+
+  test('temporaryLockout immediately disables biometrics', () async {
+    auth = AuthService(
+      store: MemoryAuthStore(),
+      pbkdf2Iterations: 1000,
+      clock: () => now,
+      biometricFn: () async {
+        throw const LocalAuthException(
+          code: LocalAuthExceptionCode.temporaryLockout,
+        );
+      },
+    );
+    await auth.init();
+    expect(await auth.authenticateBiometric(), isFalse);
+    expect(auth.biometricLocked, isTrue);
   });
 }

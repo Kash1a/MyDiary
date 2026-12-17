@@ -31,6 +31,7 @@ class _SearchScreenState extends State<SearchScreen> {
   List<String> _recent = [];
   bool _searched = false;
   final Set<String> _selectedTags = {};
+  bool _bookmarkedOnly = false;
   bool _matchAll = true;
   List<String> _allTags = [];
   List<DiaryEntry> _allDiaries = [];
@@ -250,11 +251,13 @@ class _SearchScreenState extends State<SearchScreen> {
 
   List<DiaryEntry> get _visibleDiaries {
     final base = _searched ? _result.diaries : _allDiaries;
-    return SearchService.filterByTags(
+    final tagged = SearchService.filterByTags(
       base,
       _selectedTags.toList(),
       matchAll: _matchAll,
     );
+    if (!_bookmarkedOnly) return tagged;
+    return tagged.where((e) => e.isBookmarked).toList();
   }
 
   @override
@@ -298,8 +301,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               ),
             ),
-            if (_allTags.isNotEmpty)
-              Padding(
+            Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,6 +313,35 @@ class _SearchScreenState extends State<SearchScreen> {
                           style: const TextStyle(
                             fontFamily: AppTheme.fontFamily,
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilterChip(
+                          key: const Key('bookmark_filter_chip'),
+                          avatar: Icon(
+                            Icons.bookmark,
+                            size: 16,
+                            color: _bookmarkedOnly
+                                ? colors.onPrimaryContainer
+                                : colors.onSurface,
+                          ),
+                          label: Text(AppLocalizations.of(context).savedLabel),
+                          selected: _bookmarkedOnly,
+                          backgroundColor: colors.surfaceContainerHigh,
+                          selectedColor: colors.primaryContainer,
+                          labelStyle: TextStyle(
+                            color: _bookmarkedOnly
+                                ? colors.onPrimaryContainer
+                                : colors.onSurface,
+                          ),
+                          side: BorderSide(
+                            color: _bookmarkedOnly
+                                ? colors.primary
+                                : colors.outlineVariant,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (selected) {
+                            setState(() => _bookmarkedOnly = selected);
+                          },
                         ),
                         const Spacer(),
                         if (_selectedTags.length >= 2)
@@ -391,7 +422,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 transitionBuilder: motionSwitcherTransition,
                 child: KeyedSubtree(
                   key: ValueKey(
-                    !_searched && _selectedTags.isEmpty
+                    !_searched &&
+                            _selectedTags.isEmpty &&
+                            !_bookmarkedOnly
                         ? 'recent'
                         : _visibleDiaries.isEmpty
                         ? 'empty'
@@ -409,7 +442,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _body() {
     final diaries = _visibleDiaries;
-    final filtering = _selectedTags.isNotEmpty;
+    final filtering = _selectedTags.isNotEmpty || _bookmarkedOnly;
     if (!_searched && !filtering) {
       if (_recent.isEmpty) {
         return Center(

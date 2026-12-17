@@ -29,11 +29,14 @@
   "gradientSwap": "Đảo màu",
   "backgroundImageError": "Không thể chọn ảnh",
   "photoPickError": "Không thể thêm ảnh",
+  "storageQuotaError": "Bộ nhớ trình duyệt đã đầy. Hãy chọn ảnh nhỏ hơn.",
+  "weatherNone": "Không chọn",
   "gpsFetching": "Đang lấy vị trí…",
   "gpsDisabled": "Chưa bật GPS",
   "gpsPermissionDenied": "Từ chối quyền vị trí",
   "gpsTimeout": "Không lấy được GPS kịp thời",
   "gpsUnavailable": "Không lấy được vị trí",
+  "weatherFetchFailed": "Không lấy được thời tiết",
   "refreshGps": "Cập nhật GPS",
   "weatherLabel": "Thời tiết",
   "weatherPartlyCloudy": "Nắng nhẹ (ít mây)",
@@ -88,6 +91,10 @@
   "deleteLabel": "Xóa",
   "cancelLabel": "Hủy",
   "bookmarkLabel": "Đánh dấu",
+  "savedLabel": "Đã lưu",
+  "bookmarkSaved": "Đã lưu kỷ niệm",
+  "bookmarkRemoved": "Đã bỏ lưu",
+  "noBookmarksYet": "Chưa có kỷ niệm nào được lưu",
   "previousEntry": "Bài trước",
   "nextEntry": "Bài sau",
   "moodLabel": "Tâm trạng",
@@ -160,9 +167,48 @@
   "lightnessLabel": "Độ sáng",
   "screenshotProtect": "Chống chụp màn hình",
   "discardChangesTitle": "Hủy các thay đổi chưa lưu?",
+  "discardChangesMessage": "Những thay đổi chưa lưu sẽ bị mất nếu bạn hủy.",
   "discardChangesAction": "Hủy thay đổi",
   "continueWriting": "Tiếp tục viết",
+  "saveDraftTitle": "Lưu bản nháp?",
+  "saveDraftMessage": "Bạn có thể lưu lại để viết tiếp sau hoặc hủy bỏ thay đổi này.",
+  "saveDraftAction": "Lưu bản nháp",
+  "saveDraftSaved": "Đã lưu bản nháp",
   "unencryptedBackupWarning": "Bản sao lưu không được mã hóa; bất kỳ ai có tệp đều có thể đọc dữ liệu.",
   "sensitiveLocationWarning": " Dữ liệu chứa địa chỉ chi tiết hoặc tọa độ.",
-  "incorrectPin": "Sai PIN"
+  "incorrectPin": "Sai PIN",
+  "createPin": "Tạo mã PIN",
+  "changePin": "Thay đổi mã PIN",
+  "removePin": "Xóa mã PIN",
+  "pinNotSet": "Không có mã PIN",
+  "pinAlreadySet": "Đã có mã PIN",
+  "confirmPin": "Xác nhận mã PIN",
+  "currentPin": "Mã PIN hiện tại",
+  "newPin": "Mã PIN mới",
+  "pinLengthError": "PIN phải gồm 4–6 chữ số",
+  "pinMismatch": "Mã PIN không khớp",
+  "pinRemoved": "Đã xóa mã PIN",
+  "lockoutTryAgain": "Vui lòng thử lại sau {seconds} giây",
+  "@lockoutTryAgain": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "usePinInstead": "Hãy đăng nhập bằng mã PIN",
+  "forgotPin": "Quên mã PIN?",
+  "noDeviceLockTitle": "Chưa có khóa màn hình",
+  "noDeviceLockBody": "Thiết bị chưa cài khóa màn hình nên không thể khôi phục PIN qua hệ thống. Bạn có thể đặt lại ứng dụng, thao tác này sẽ xóa toàn bộ dữ liệu nhật ký.",
+  "resetAppDeleteAll": "Đặt lại ứng dụng (Xóa toàn bộ dữ liệu)",
+  "resetAppConfirmHint": "Gõ {word} để xác nhận",
+  "@resetAppConfirmHint": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "resetAppConfirmWord": "XOA",
+  "deviceUnlockReason": "Xác nhận bằng khóa màn hình để đặt lại mã PIN ứng dụng"
 }

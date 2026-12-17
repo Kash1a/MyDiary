@@ -20,22 +20,24 @@ class MoodWeatherBar extends StatelessWidget {
     required this.onEditLocation,
     required this.onDetailedChanged,
     this.onRefreshGps,
+    this.onRefreshWeather,
     this.gpsBusy = false,
     this.gpsStatus,
   });
 
-  final Mood mood;
+  final Mood? mood;
   final String customMoodLabel;
-  final Weather weather;
+  final Weather? weather;
   final Location location;
   final bool weatherAutoEnabled;
   final bool locationDetailedEnabled;
-  final ValueChanged<Mood> onMoodChanged;
+  final ValueChanged<Mood?> onMoodChanged;
   final ValueChanged<String>? onCustomMoodLabelChanged;
-  final ValueChanged<Weather> onWeatherChanged;
+  final ValueChanged<Weather?> onWeatherChanged;
   final ValueChanged<bool> onLocationToggle;
   final VoidCallback onEditLocation;
   final VoidCallback? onRefreshGps;
+  final VoidCallback? onRefreshWeather;
   final ValueChanged<bool> onDetailedChanged;
   final bool gpsBusy;
   final String? gpsStatus;
@@ -80,6 +82,10 @@ class MoodWeatherBar extends StatelessWidget {
                     ? Theme.of(context).colorScheme.primary
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 onPressed: () async {
+                  if (mood == item.$1) {
+                    onMoodChanged(null);
+                    return;
+                  }
                   if (item.$1 == Mood.custom) {
                     final label = await showDialog<String>(
                       context: context,
@@ -119,9 +125,11 @@ class MoodWeatherBar extends StatelessWidget {
           weather: weather,
           locationOn: locationOn,
           gpsBusy: gpsBusy,
-          onRefresh: onRefreshGps,
+          onRefresh: onRefreshWeather ?? onRefreshGps,
           onPicked: (c) => onWeatherChanged(
-            Weather(condition: c, source: WeatherSource.manual),
+            c == null
+                ? null
+                : Weather(condition: c, source: WeatherSource.manual),
           ),
         ),
         SwitchListTile(
@@ -232,64 +240,17 @@ class _WeatherSection extends StatelessWidget {
     required this.onPicked,
   });
 
-  final Weather weather;
+  final Weather? weather;
   final bool locationOn;
   final bool gpsBusy;
   final VoidCallback? onRefresh;
-  final ValueChanged<WeatherCondition> onPicked;
-
-  Future<void> _openSheet(BuildContext context) async {
-    final l10n = AppLocalizations.of(context);
-    final picked = await showModalBottomSheet<WeatherCondition>(
-      context: context,
-      builder: (ctx) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.weatherEdit,
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final c in WeatherCondition.values)
-                        ActionChip(
-                          key: Key('weather_chip_${c.name}'),
-                          avatar: Icon(weatherConditionIcon(c), size: 18),
-                          label: Text(weatherConditionLabel(l10n, c)),
-                          onPressed: () => Navigator.pop(ctx, c),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    if (picked != null) onPicked(picked);
-  }
+  final ValueChanged<WeatherCondition?> onPicked;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final label = weatherConditionLabel(l10n, weather.condition);
-    final temp = weather.temperatureC;
-    final status = temp != null ? '$label · $temp°C' : label;
+    final current = weather;
 
     return Column(
       key: const Key('weather_dropdown'),
@@ -299,67 +260,34 @@ class _WeatherSection extends StatelessWidget {
           l10n.weatherLabel,
           style: const TextStyle(fontFamily: AppTheme.fontFamily),
         ),
-        const SizedBox(height: 8),
-        if (locationOn)
-          Material(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(
-              alpha: 0.55,
-            ),
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(weatherConditionIcon(weather.condition), size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      weather.source == WeatherSource.auto
-                          ? '$status — ${l10n.weatherFromGps}'
-                          : status,
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontFamily,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    key: const Key('weather_refresh'),
-                    tooltip: l10n.refreshGps,
-                    onPressed: gpsBusy ? null : onRefresh,
-                    icon: gpsBusy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh, size: 20),
-                  ),
-                  IconButton(
-                    key: const Key('weather_edit'),
-                    tooltip: l10n.weatherEdit,
-                    onPressed: () => _openSheet(context),
-                    icon: const Icon(Icons.edit_outlined, size: 20),
-                  ),
-                ],
+        Wrap(
+          spacing: 4,
+          children: [
+            for (final c in WeatherCondition.values)
+              IconButton(
+                key: Key('weather_chip_${c.name}'),
+                tooltip: weatherConditionLabel(l10n, c),
+                color: current?.condition == c
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.onSurfaceVariant,
+                onPressed: () => onPicked(current?.condition == c ? null : c),
+                icon: Icon(weatherConditionIcon(c)),
               ),
-            ),
-          )
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final c in WeatherCondition.values)
-                FilterChip(
-                  key: Key('weather_chip_${c.name}'),
-                  avatar: Icon(weatherConditionIcon(c), size: 18),
-                  label: Text(weatherConditionLabel(l10n, c)),
-                  selected: weather.condition == c,
-                  onSelected: (_) => onPicked(c),
-                ),
-            ],
-          ),
+            if (locationOn)
+              IconButton(
+                key: const Key('weather_refresh'),
+                tooltip: l10n.refreshGps,
+                onPressed: gpsBusy ? null : onRefresh,
+                icon: gpsBusy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh),
+              ),
+          ],
+        ),
       ],
     );
   }

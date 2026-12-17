@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +10,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PhotoViewerScreen(
-          imageFile: File('missing.jpg'),
+          imageBytes: Uint8List.fromList([1, 2, 3]),
           onDelete: () => deleted = true,
         ),
       ),

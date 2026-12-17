@@ -1,5 +1,8 @@
 import 'diary_block.dart';
 
+/// Sentinel topic id for the cross-notebook "Saved" timeline filter.
+const bookmarkedFilterId = '__bookmarked__';
+
 /// Parse a tag field: comma-separated, with optional double quotes so a tag
 /// may contain a comma.
 List<String> parseTagInput(String raw) {
@@ -27,20 +30,25 @@ List<String> parseTagInput(String raw) {
 
 enum Mood { veryHappy, happy, neutral, unhappy, veryUnhappy, custom }
 
-String moodToName(Mood mood) => switch (mood) {
+String moodToName(Mood? mood) => switch (mood) {
+  null => '',
   Mood.veryHappy => 'very_happy',
   Mood.veryUnhappy => 'very_unhappy',
   _ => mood.name,
 };
 
-Mood moodFromName(String name) => switch (name) {
-  'very_happy' => Mood.veryHappy,
-  'very_unhappy' => Mood.veryUnhappy,
-  'happy' => Mood.happy,
-  'unhappy' => Mood.unhappy,
-  'custom' => Mood.custom,
-  _ => Mood.neutral,
-};
+Mood? moodFromName(String? name) {
+  if (name == null || name.isEmpty || name == 'none') return null;
+  return switch (name) {
+    'very_happy' => Mood.veryHappy,
+    'very_unhappy' => Mood.veryUnhappy,
+    'happy' => Mood.happy,
+    'unhappy' => Mood.unhappy,
+    'custom' => Mood.custom,
+    'neutral' => Mood.neutral,
+    _ => Mood.neutral,
+  };
+}
 
 enum WeatherCondition {
   sunny,
@@ -96,11 +104,17 @@ class Weather {
     'source': source.name,
   };
 
-  factory Weather.fromJson(Map<String, dynamic> json) => Weather(
-    condition: weatherConditionFromName(json['condition'] as String),
-    temperatureC: (json['temperature_c'] as num?)?.toInt(),
-    source: weatherSourceFromName(json['source'] as String? ?? 'manual'),
-  );
+  factory Weather.fromJson(Map<String, dynamic> json) {
+    final condition = json['condition'] as String?;
+    if (condition == null || condition.isEmpty) {
+      throw ArgumentError('Unknown weather condition');
+    }
+    return Weather(
+      condition: weatherConditionFromName(condition),
+      temperatureC: (json['temperature_c'] as num?)?.toInt(),
+      source: weatherSourceFromName(json['source'] as String? ?? 'manual'),
+    );
+  }
 
   Weather copyWith({
     WeatherCondition? condition,
@@ -185,9 +199,9 @@ class DiaryEntry {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String title;
-  final Mood mood;
+  final Mood? mood;
   final String customMoodLabel;
-  final Weather weather;
+  final Weather? weather;
   final Location location;
   final List<DiaryBlock> blocks;
   final bool isBookmarked;
@@ -199,9 +213,9 @@ class DiaryEntry {
     required this.createdAt,
     required this.updatedAt,
     required this.title,
-    required this.mood,
+    this.mood,
     this.customMoodLabel = '',
-    required this.weather,
+    this.weather,
     required this.location,
     required this.blocks,
     this.isBookmarked = false,
@@ -230,7 +244,7 @@ class DiaryEntry {
     'title': title,
     'mood': moodToName(mood),
     'custom_mood_label': customMoodLabel,
-    'weather': weather.toJson(),
+    'weather': weather?.toJson(),
     'location': location.toJson(),
     'blocks': blocks.map((b) => b.toJson()).toList(),
     'is_bookmarked': isBookmarked,
@@ -243,9 +257,20 @@ class DiaryEntry {
     createdAt: DateTime.parse(json['created_at'] as String),
     updatedAt: DateTime.parse(json['updated_at'] as String),
     title: (json['title'] as String?) ?? '',
-    mood: moodFromName(json['mood'] as String? ?? 'neutral'),
+    mood: moodFromName(json['mood'] as String?),
     customMoodLabel: (json['custom_mood_label'] as String?) ?? '',
-    weather: Weather.fromJson(json['weather'] as Map<String, dynamic>? ?? {}),
+    weather: () {
+      final raw = json['weather'];
+      if (raw is! Map<String, dynamic>) return null;
+      if (raw.isEmpty || (raw['condition'] as String?)?.isEmpty == true) {
+        return null;
+      }
+      try {
+        return Weather.fromJson(raw);
+      } catch (_) {
+        return null;
+      }
+    }(),
     location: Location.fromJson(
       json['location'] as Map<String, dynamic>? ?? {},
     ),

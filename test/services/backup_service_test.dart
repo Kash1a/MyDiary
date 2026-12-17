@@ -36,6 +36,38 @@ void main() {
     if (await tmp.exists()) await tmp.delete(recursive: true);
   });
 
+  test('backup payload keeps is_bookmarked', () async {
+    final topics = await db.getAllTopics();
+    final topic = topics.firstWhere((t) => t.type == TopicType.diary);
+    await db.insertDiaryEntry(
+      DiaryEntry(
+        id: 'bm-backup',
+        topicId: topic.id,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+        title: 'Kept',
+        mood: Mood.happy,
+        weather: const Weather(
+          condition: WeatherCondition.sunny,
+          source: WeatherSource.manual,
+        ),
+        location: const Location(name: ''),
+        blocks: const [
+          DiaryBlock(position: 0, type: BlockType.text, content: 'x'),
+        ],
+        isBookmarked: true,
+      ),
+    );
+    final payload = await backup.buildPayload();
+    final diaries = payload['diaries'] as List;
+    expect(
+      diaries.cast<Map<String, dynamic>>().singleWhere(
+        (d) => d['id'] == 'bm-backup',
+      )['is_bookmarked'],
+      isTrue,
+    );
+  });
+
   test('export excludes obsolete contact photos and payload keys', () async {
     final root = Directory('${tmp.path}/contacts');
     final image = File('${root.path}/images/contact.jpg');
@@ -173,6 +205,8 @@ void main() {
           'name': 'Restored',
           'avatar': 'images/avatar.jpg',
           'banner_bg': 'images/banner.jpg',
+          'theme_id': 'mitsuha_coral',
+          'language': 'ja',
         },
       }),
     );
@@ -183,6 +217,8 @@ void main() {
     expect(profile.name, 'Restored');
     expect(profile.avatar, 'images/avatar.jpg');
     expect(profile.bannerBg, 'images/banner.jpg');
+    expect(profile.themeId, 'mitsuha_coral');
+    expect(profile.language, 'ja');
   });
 
   test('new manual weather survives JSON round trip', () {

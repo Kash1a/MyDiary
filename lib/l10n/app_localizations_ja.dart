@@ -96,6 +96,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get photoPickError => '写真を追加できません';
 
   @override
+  String get storageQuotaError => 'ブラウザの保存容量がいっぱいです。小さい写真を選んでください。';
+
+  @override
+  String get weatherNone => '選択しない';
+
+  @override
   String get gpsFetching => '位置情報を取得中…';
 
   @override
@@ -109,6 +115,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get gpsUnavailable => '位置情報を取得できません';
+
+  @override
+  String get weatherFetchFailed => '天気を取得できません';
 
   @override
   String get refreshGps => 'GPSを更新';
@@ -271,6 +280,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get bookmarkLabel => 'ブックマーク';
+
+  @override
+  String get savedLabel => '保存済み';
+
+  @override
+  String get bookmarkSaved => '思い出を保存しました';
+
+  @override
+  String get bookmarkRemoved => '保存を解除しました';
+
+  @override
+  String get noBookmarksYet => '保存した思い出はまだありません';
 
   @override
   String get previousEntry => '前の記事';
@@ -489,10 +510,25 @@ class AppLocalizationsJa extends AppLocalizations {
   String get discardChangesTitle => '保存していない変更を破棄しますか？';
 
   @override
+  String get discardChangesMessage => '破棄すると、保存していない変更は失われます。';
+
+  @override
   String get discardChangesAction => '変更を破棄';
 
   @override
   String get continueWriting => '編集を続ける';
+
+  @override
+  String get saveDraftTitle => '下書きを保存しますか？';
+
+  @override
+  String get saveDraftMessage => 'あとで続きを書くために保存するか、この変更を破棄できます。';
+
+  @override
+  String get saveDraftAction => '下書きを保存';
+
+  @override
+  String get saveDraftSaved => '下書きを保存しました';
 
   @override
   String get unencryptedBackupWarning =>
@@ -503,4 +539,69 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get incorrectPin => 'PINが正しくありません';
+
+  @override
+  String get createPin => 'PINを作成';
+
+  @override
+  String get changePin => 'PINを変更';
+
+  @override
+  String get removePin => 'PINを削除';
+
+  @override
+  String get pinNotSet => 'PINは設定されていません';
+
+  @override
+  String get pinAlreadySet => 'PINはすでに設定されています';
+
+  @override
+  String get confirmPin => 'PINの確認';
+
+  @override
+  String get currentPin => '現在のPIN';
+
+  @override
+  String get newPin => '新しいPIN';
+
+  @override
+  String get pinLengthError => 'PINは4〜6桁の数字です';
+
+  @override
+  String get pinMismatch => 'PINが一致しません';
+
+  @override
+  String get pinRemoved => 'PINを削除しました';
+
+  @override
+  String lockoutTryAgain(int seconds) {
+    return '$seconds秒後に再試行してください';
+  }
+
+  @override
+  String get usePinInstead => 'PINでロックを解除してください';
+
+  @override
+  String get forgotPin => 'PINを忘れましたか？';
+
+  @override
+  String get noDeviceLockTitle => '端末ロックがありません';
+
+  @override
+  String get noDeviceLockBody =>
+      '端末に画面ロックがないため、システム経由でPINを復元できません。アプリを初期化するとすべての日記データが削除されます。';
+
+  @override
+  String get resetAppDeleteAll => 'アプリを初期化（全データを削除）';
+
+  @override
+  String resetAppConfirmHint(String word) {
+    return '確認のため $word と入力';
+  }
+
+  @override
+  String get resetAppConfirmWord => 'RESET';
+
+  @override
+  String get deviceUnlockReason => '端末ロックでアプリのPINをリセットします';
 }

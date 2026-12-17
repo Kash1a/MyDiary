@@ -28,11 +28,14 @@
   "gradientSwap": "Swap colors",
   "backgroundImageError": "Unable to select image",
   "photoPickError": "Could not add photo",
+  "storageQuotaError": "Browser storage is full. Try a smaller photo.",
+  "weatherNone": "None",
   "gpsFetching": "Getting location…",
   "gpsDisabled": "Location services are off",
   "gpsPermissionDenied": "Location permission denied",
   "gpsTimeout": "Could not get GPS in time",
   "gpsUnavailable": "Could not get location",
+  "weatherFetchFailed": "Could not fetch weather",
   "refreshGps": "Update GPS",
   "weatherLabel": "Weather",
   "weatherPartlyCloudy": "Partly cloudy",
@@ -87,6 +90,10 @@
   "deleteLabel": "Delete",
   "cancelLabel": "Cancel",
   "bookmarkLabel": "Bookmark",
+  "savedLabel": "Saved",
+  "bookmarkSaved": "Memory saved",
+  "bookmarkRemoved": "Removed from saved",
+  "noBookmarksYet": "No saved memories yet",
   "previousEntry": "Previous",
   "nextEntry": "Next",
   "moodLabel": "Mood",
@@ -159,9 +166,48 @@
   "lightnessLabel": "Lightness",
   "screenshotProtect": "Block screenshots",
   "discardChangesTitle": "Discard unsaved changes?",
+  "discardChangesMessage": "Unsaved changes will be lost if you discard them.",
   "discardChangesAction": "Discard changes",
   "continueWriting": "Continue writing",
+  "saveDraftTitle": "Save draft?",
+  "saveDraftMessage": "You can save it to continue later, or discard this change.",
+  "saveDraftAction": "Save draft",
+  "saveDraftSaved": "Draft saved",
   "unencryptedBackupWarning": "This backup is not encrypted; anyone with the file can read its data.",
   "sensitiveLocationWarning": " The data includes a detailed address or coordinates.",
-  "incorrectPin": "Incorrect PIN"
+  "incorrectPin": "Incorrect PIN",
+  "createPin": "Create PIN",
+  "changePin": "Change PIN",
+  "removePin": "Remove PIN",
+  "pinNotSet": "No PIN is currently set",
+  "pinAlreadySet": "A PIN is already set",
+  "confirmPin": "Confirm PIN",
+  "currentPin": "Current PIN",
+  "newPin": "New PIN",
+  "pinLengthError": "PIN must be 4–6 digits",
+  "pinMismatch": "PINs do not match",
+  "pinRemoved": "PIN removed",
+  "lockoutTryAgain": "Try again in {seconds}s",
+  "@lockoutTryAgain": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "usePinInstead": "Use your PIN to unlock",
+  "forgotPin": "Forgot PIN?",
+  "noDeviceLockTitle": "No device lock",
+  "noDeviceLockBody": "This device has no screen lock, so the PIN cannot be recovered through the system. You can reset the app, which deletes all diary data.",
+  "resetAppDeleteAll": "Reset app (delete all data)",
+  "resetAppConfirmHint": "Type {word} to confirm",
+  "@resetAppConfirmHint": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "resetAppConfirmWord": "RESET",
+  "deviceUnlockReason": "Confirm with your device lock to reset the app PIN"
 }

@@ -48,7 +48,18 @@ class _LocationPickerState extends State<LocationPicker> {
       );
       if (!mounted) return;
       final loc = result.location;
-      if (loc == null) return;
+      if (loc == null) {
+        final l10n = AppLocalizations.of(context);
+        final msg = switch (result.status) {
+          LocationFetchStatus.denied ||
+          LocationFetchStatus.deniedForever => l10n.gpsPermissionDenied,
+          LocationFetchStatus.serviceDisabled => l10n.gpsDisabled,
+          LocationFetchStatus.timeout => l10n.gpsTimeout,
+          _ => l10n.gpsUnavailable,
+        };
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        return;
+      }
       setState(() {
         _name.text = loc.name;
         _address.text = loc.address ?? '';

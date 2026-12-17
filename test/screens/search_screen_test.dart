@@ -301,6 +301,51 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });
+
+  testWidgets('saved chip filters bookmarked diaries', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final db = DatabaseService(
+      database: AppDatabase.withExecutor(NativeDatabase.memory()),
+    );
+    await tester.runAsync(() => db.init());
+    addTearDown(db.dispose);
+    final topic = (await tester.runAsync(() => db.getAllTopics()))!
+        .firstWhere((t) => t.type.name == 'diary');
+    await tester.runAsync(() async {
+      await db.insertDiaryEntry(await _sample(topic.id, 'Keep me', const []));
+      await db.insertDiaryEntry(
+        (await _sample(topic.id, 'Skip me', const [])).copyWith(
+          id: 'skip',
+        ),
+      );
+      final keep = (await db.getAllDiaryEntries()).firstWhere(
+        (e) => e.title == 'Keep me',
+      );
+      await db.setBookmarked(keep.id, true);
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppTheme>.value(value: AppTheme()),
+          ChangeNotifierProvider<DatabaseService>.value(value: db),
+        ],
+        child: MaterialApp(
+          locale: const Locale('vi'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: const SearchScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const Key('bookmark_filter_chip')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('bookmark_filter_chip')));
+    await tester.pump();
+    expect(find.text('Keep me'), findsOneWidget);
+    expect(find.text('Skip me'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 Future<DiaryEntry> _sample(

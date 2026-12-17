@@ -45,11 +45,13 @@ class ContextService {
   ContextService({
     http.Client? httpClient,
     this._positionProvider,
+    this._lastKnownProvider,
     this._geocodeProvider,
   }) : _http = httpClient ?? http.Client();
 
   final http.Client _http;
   final PositionProvider? _positionProvider;
+  final PositionProvider? _lastKnownProvider;
   final GeocodeProvider? _geocodeProvider;
 
   SharedPreferences? _prefs;
@@ -88,7 +90,7 @@ class ContextService {
   }
 
   static const weatherTimeout = Duration(seconds: 8);
-  static const gpsTimeout = Duration(seconds: 12);
+  static const gpsTimeout = Duration(seconds: 14);
 
   Future<Weather?> fetchWeatherAuto(double lat, double lon) async {
     final rLat = roundCoord(lat);
@@ -131,8 +133,20 @@ class ContextService {
       var status = LocationFetchStatus.ok;
       final injected = _positionProvider;
       if (injected != null) {
-        pos = await injected();
-        if (pos == null) status = LocationFetchStatus.unavailable;
+        try {
+          pos = await injected();
+          if (pos == null) status = LocationFetchStatus.unavailable;
+        } on TimeoutException {
+          pos = await _fallbackLastKnown();
+          status = pos == null
+              ? LocationFetchStatus.timeout
+              : LocationFetchStatus.ok;
+        } catch (_) {
+          pos = await _fallbackLastKnown();
+          status = pos == null
+              ? LocationFetchStatus.unavailable
+              : LocationFetchStatus.ok;
+        }
       } else {
         final device = await _readDevicePosition();
         pos = device.pos;
@@ -171,27 +185,27 @@ class ContextService {
 
   Future<({GpsPosition? pos, LocationFetchStatus status})>
   _readDevicePosition() async {
-    if (kIsWeb) {
-      return (pos: null, status: LocationFetchStatus.unavailable);
-    }
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied) {
-      return (pos: null, status: LocationFetchStatus.denied);
-    }
-    if (permission == LocationPermission.deniedForever) {
-      return (pos: null, status: LocationFetchStatus.deniedForever);
-    }
-    final enabled = await Geolocator.isLocationServiceEnabled();
-    if (!enabled) {
-      return (pos: null, status: LocationFetchStatus.serviceDisabled);
-    }
     try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied) {
+        return (pos: null, status: LocationFetchStatus.denied);
+      }
+      if (permission == LocationPermission.deniedForever) {
+        return (pos: null, status: LocationFetchStatus.deniedForever);
+      }
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        return (pos: null, status: LocationFetchStatus.serviceDisabled);
+      }
       final p = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
+        locationSettings: LocationSettings(
+          accuracy:
+              !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+              ? LocationAccuracy.low
+              : LocationAccuracy.medium,
           timeLimit: gpsTimeout,
         ),
       );
@@ -200,7 +214,30 @@ class ContextService {
         status: LocationFetchStatus.ok,
       );
     } on TimeoutException {
+      final last = await _fallbackLastKnown();
+      if (last != null) {
+        return (pos: last, status: LocationFetchStatus.ok);
+      }
       return (pos: null, status: LocationFetchStatus.timeout);
+    } catch (_) {
+      final last = await _fallbackLastKnown();
+      if (last != null) {
+        return (pos: last, status: LocationFetchStatus.ok);
+      }
+      return (pos: null, status: LocationFetchStatus.unavailable);
+    }
+  }
+
+  Future<GpsPosition?> _fallbackLastKnown() async {
+    try {
+      final injected = _lastKnownProvider;
+      if (injected != null) return await injected();
+      if (kIsWeb) return null;
+      final last = await Geolocator.getLastKnownPosition();
+      if (last == null) return null;
+      return (lat: last.latitude, lon: last.longitude);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -209,24 +246,73 @@ class ContextService {
     double lon, {
     required bool detailedAddress,
   }) async {
-    final places = await geo.placemarkFromCoordinates(lat, lon);
-    if (places.isEmpty) return null;
-    final p = places.first;
-    final nameParts = [
-      if ((p.subAdministrativeArea ?? '').isNotEmpty) p.subAdministrativeArea,
-      if ((p.administrativeArea ?? '').isNotEmpty) p.administrativeArea,
-      if ((p.country ?? '').isNotEmpty) p.country,
-    ];
-    final name = nameParts.whereType<String>().join(', ');
-    String? address;
-    if (detailedAddress) {
-      final street = [
-        p.street,
-        p.subThoroughfare,
-        p.thoroughfare,
-      ].whereType<String>().where((s) => s.isNotEmpty).join(' ');
-      address = street.isEmpty ? p.name : street;
+    if (!kIsWeb) {
+      try {
+        final places = await geo.placemarkFromCoordinates(lat, lon);
+        if (places.isNotEmpty) {
+          final p = places.first;
+          final nameParts = [
+            if ((p.subAdministrativeArea ?? '').isNotEmpty)
+              p.subAdministrativeArea,
+            if ((p.administrativeArea ?? '').isNotEmpty) p.administrativeArea,
+            if ((p.country ?? '').isNotEmpty) p.country,
+          ];
+          final name = nameParts.whereType<String>().join(', ');
+          String? address;
+          if (detailedAddress) {
+            final street = [
+              p.street,
+              p.subThoroughfare,
+              p.thoroughfare,
+            ].whereType<String>().where((s) => s.isNotEmpty).join(' ');
+            address = street.isEmpty ? p.name : street;
+          }
+          if (name.isNotEmpty) {
+            return (name: name, address: address);
+          }
+        }
+      } catch (_) {}
     }
-    return (name: name, address: address);
+    return _httpReverseGeocode(lat, lon, detailedAddress: detailedAddress);
+  }
+
+  Future<GeocodeResult?> _httpReverseGeocode(
+    double lat,
+    double lon, {
+    required bool detailedAddress,
+  }) async {
+    final fallback = '${lat.toStringAsFixed(2)}, ${lon.toStringAsFixed(2)}';
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'format': 'jsonv2',
+        'lat': lat.toString(),
+        'lon': lon.toString(),
+        'zoom': detailedAddress ? '18' : '10',
+      });
+      final response = await _http
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(weatherTimeout);
+      if (response.statusCode != 200) {
+        return (name: fallback, address: null);
+      }
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final address = json['address'] as Map<String, dynamic>?;
+      final nameParts = [
+        address?['city'] ?? address?['town'] ?? address?['village'],
+        address?['state'],
+        address?['country'],
+      ];
+      final name = nameParts
+          .whereType<String>()
+          .where((s) => s.isNotEmpty)
+          .join(', ');
+      final display = (json['display_name'] as String?) ?? '';
+      return (
+        name: name.isNotEmpty ? name : (display.isNotEmpty ? display : fallback),
+        address: detailedAddress && display.isNotEmpty ? display : null,
+      );
+    } catch (_) {
+      return (name: fallback, address: null);
+    }
   }
 }

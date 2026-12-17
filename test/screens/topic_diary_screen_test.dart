@@ -129,6 +129,84 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
+  testWidgets('saved menu filters bookmarked entries across notebooks', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final db = DatabaseService(
+      database: AppDatabase.withExecutor(NativeDatabase.memory()),
+    );
+    addTearDown(db.dispose);
+    await tester.runAsync(db.init);
+    final topic = (await tester.runAsync(db.getAllTopics))!.first;
+    await tester.runAsync(() async {
+      await db.insertDiaryEntry(
+        DiaryEntry(
+          id: 'plain',
+          topicId: topic.id,
+          createdAt: DateTime(2026, 1, 2),
+          updatedAt: DateTime(2026, 1, 2),
+          title: 'Plain entry',
+          mood: Mood.neutral,
+          weather: const Weather(
+            condition: WeatherCondition.sunny,
+            source: WeatherSource.manual,
+          ),
+          location: const Location(name: ''),
+          blocks: const [
+            DiaryBlock(position: 0, type: BlockType.text, content: 'plain'),
+          ],
+        ),
+      );
+      await db.insertDiaryEntry(
+        DiaryEntry(
+          id: 'saved',
+          topicId: topic.id,
+          createdAt: DateTime(2026, 1, 3),
+          updatedAt: DateTime(2026, 1, 3),
+          title: 'Saved memory',
+          mood: Mood.happy,
+          weather: const Weather(
+            condition: WeatherCondition.sunny,
+            source: WeatherSource.manual,
+          ),
+          location: const Location(name: ''),
+          blocks: const [
+            DiaryBlock(position: 0, type: BlockType.text, content: 'kept'),
+          ],
+          isBookmarked: true,
+        ),
+      );
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppTheme>.value(value: AppTheme()),
+          ChangeNotifierProvider<DatabaseService>.value(value: db),
+        ],
+        child: MaterialApp(
+          locale: const Locale('vi'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TopicDiaryScreen(topic: topic),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Plain entry'), findsOneWidget);
+    expect(find.text('Saved memory'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('saved_bookmarks_menu_item')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('saved_bookmarks_menu_item')));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved memory'), findsOneWidget);
+    expect(find.text('Plain entry'), findsNothing);
+    expect(find.text('Đã lưu'), findsWidgets);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
   testWidgets(
     'deleting current notebook removes its entries and selects another',
     (tester) async {

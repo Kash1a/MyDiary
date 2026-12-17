@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../models/diary_entry.dart';
 import '../models/topic.dart';
 import '../models/user_profile.dart';
+import 'storage_service.dart';
 
 /// Browser JSON persistence for diaries (SharedPreferences / localStorage).
 class WebDiaryStore {
@@ -106,29 +107,44 @@ class WebDiaryStore {
 
   Future<void> persist() async {
     _prefs ??= _injectedPrefs ?? await SharedPreferences.getInstance();
-    await _prefs!.setString(
-      storeKey,
-      jsonEncode({
-        'topics': topics.map((t) => t.toJson()).toList(),
-        'diaries': diaries.map((d) => d.toJson()).toList(),
-        'profile': profile.toJson(),
-        'search_history': searchHistory,
-      }),
-    );
+    try {
+      final ok = await _prefs!.setString(
+        storeKey,
+        jsonEncode({
+          'topics': topics.map((t) => t.toJson()).toList(),
+          'diaries': diaries.map((d) => d.toJson()).toList(),
+          'profile': profile.toJson(),
+          'search_history': searchHistory,
+        }),
+      );
+      if (!ok) {
+        throw const StorageQuotaException();
+      }
+    } catch (e) {
+      if (e is StorageQuotaException) rethrow;
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('quota')) throw const StorageQuotaException();
+      rethrow;
+    }
     _topicsCtrl.add(List.unmodifiable(topics));
     final ids = {...topics.map((t) => t.id), ...diaries.map((d) => d.topicId)};
     for (final id in ids) {
       _diariesCtrl.add((id, _entriesFor(id)));
     }
+    _diariesCtrl.add((bookmarkedFilterId, _entriesFor(bookmarkedFilterId)));
   }
 
   List<DiaryEntry> _entriesFor(String topicId) {
-    final list = diaries.where((d) => d.topicId == topicId).toList()
-      ..sort((a, b) {
-        final c = b.createdAt.compareTo(a.createdAt);
-        if (c != 0) return c;
-        return b.id.compareTo(a.id);
-      });
+    final list =
+        (topicId == bookmarkedFilterId
+              ? diaries.where((d) => d.isBookmarked)
+              : diaries.where((d) => d.topicId == topicId))
+            .toList()
+          ..sort((a, b) {
+            final c = b.createdAt.compareTo(a.createdAt);
+            if (c != 0) return c;
+            return b.id.compareTo(a.id);
+          });
     return list;
   }
 
@@ -140,6 +156,18 @@ class WebDiaryStore {
       topics.add(topic);
     }
     topics.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    await persist();
+  }
+
+  Future<void> wipeAll() async {
+    topics = [];
+    diaries = [];
+    searchHistory = [];
+    profile = const UserProfile(
+      name: '',
+      themeId: 'taki_sky',
+      language: 'vi',
+    );
     await persist();
   }
 

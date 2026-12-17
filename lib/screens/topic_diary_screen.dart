@@ -122,6 +122,7 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
   DateTime? _dayFilter;
   Stream<List<DiaryEntry>>? _entries;
   bool _openedEditor = false;
+  bool _showBookmarked = false;
 
   @override
   void initState() {
@@ -152,11 +153,14 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
 
   Future<void> _openEditor() async {
     if (!mounted) return;
-    await Navigator.push(
-      context,
-      LiquidGlassSheetRoute<void>(
-        builder: (_) => DiaryEditorTab(topic: _topic),
-      ),
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      isScrollControlled: true,
+      enableDrag: false,
+      isDismissible: false,
+      builder: (_) => DiaryEditorTab(topic: _topic),
     );
   }
 
@@ -210,9 +214,14 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
               _onTopicPicked(fallback);
             }
           },
+          bookmarkedSelected: _showBookmarked,
           onSelect: (topic) {
             Navigator.pop(ctx);
             _onTopicPicked(topic);
+          },
+          onSelectBookmarked: () {
+            Navigator.pop(ctx);
+            _onBookmarksPicked();
           },
         ),
       ),
@@ -224,8 +233,19 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
     rememberOpenTopic(topic.id);
     setState(() {
       _topic = topic;
+      _showBookmarked = false;
       _dayFilter = null;
       _bindEntries();
+    });
+  }
+
+  void _onBookmarksPicked() {
+    setState(() {
+      _showBookmarked = true;
+      _dayFilter = null;
+      _entries = context.read<DatabaseService>().watchDiaryEntries(
+        bookmarkedFilterId,
+      );
     });
   }
 
@@ -256,6 +276,7 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final glass = LiquidGlassTheme.of(context);
+    final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     return SheetBackdropScale(
       child: DecoratedBox(
         decoration: BoxDecoration(gradient: glass.canvasGradient),
@@ -268,14 +289,16 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
               surfaceTintColor: Colors.transparent,
               foregroundColor: Theme.of(context).colorScheme.onSurface,
               elevation: 0,
-              leading: Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: LiquidGlassIconButton(
-                  icon: Icons.menu,
-                  tooltip: l10n.topicsMenu,
-                  onPressed: _openTopicSheet,
-                ),
-              ),
+              leading: routeCurrent
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: LiquidGlassIconButton(
+                        icon: Icons.menu,
+                        tooltip: l10n.topicsMenu,
+                        onPressed: _openTopicSheet,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
               title: GestureDetector(
                 onTap: _openTopicSheet,
                 child: Column(
@@ -290,7 +313,17 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
-                    if (_topic.title.trim().toLowerCase() != 'my diary')
+                    if (_showBookmarked)
+                      Text(
+                        l10n.savedLabel,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    else if (_topic.title.trim().toLowerCase() != 'my diary')
                       Text(
                         _topic.title,
                         style: TextStyle(
@@ -316,7 +349,10 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
                 ),
               ],
             ),
-            floatingActionButton: _WriteFab(onPressed: _openEditor),
+            floatingActionButton:
+                (ModalRoute.of(context)?.isCurrent ?? true)
+                ? _WriteFab(onPressed: _openEditor)
+                : null,
             body: Column(
               children: [
                 if (_dayFilter != null)
@@ -352,7 +388,9 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      Icons.book_outlined,
+                                      _showBookmarked
+                                          ? Icons.bookmark_outline
+                                          : Icons.book_outlined,
                                       size: 56,
                                       color: Theme.of(context)
                                           .colorScheme
@@ -360,7 +398,9 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
                                     ),
                                     const SizedBox(height: 12),
                                     Text(
-                                      l10n.noDiaryYet,
+                                      _showBookmarked
+                                          ? l10n.noBookmarksYet
+                                          : l10n.noDiaryYet,
                                       style: TextStyle(
                                         fontFamily: AppTheme.fontFamily,
                                         color: Theme.of(context)
@@ -465,48 +505,56 @@ class _DayFilterBar extends StatelessWidget {
     final label = DateFormatters.fullDate(context, day);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              key: const Key('day_filter_chip'),
-              onTap: onOpenCalendar,
-              borderRadius: BorderRadius.circular(20),
+      child: SizedBox(
+        height: 40,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        label,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: Theme.of(context).colorScheme.onSurface,
+                padding: const EdgeInsets.symmetric(horizontal: 40),
+                child: InkWell(
+                  key: const Key('day_filter_chip'),
+                  onTap: onOpenCalendar,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.calendar_today_outlined,
+                        size: 16,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontFamily,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          IconButton(
-            key: const Key('clear_day_filter'),
-            tooltip: l10n.clearDayFilter,
-            icon: const Icon(Icons.close, size: 18),
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            onPressed: onClear,
-          ),
-        ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                key: const Key('clear_day_filter'),
+                tooltip: l10n.clearDayFilter,
+                icon: const Icon(Icons.close, size: 18),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                onPressed: onClear,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -628,12 +676,16 @@ class _TopicMenuSheet extends StatefulWidget {
     required this.onSelect,
     required this.onChanged,
     required this.onDeleted,
+    required this.onSelectBookmarked,
+    this.bookmarkedSelected = false,
   });
 
   final Topic current;
   final ValueChanged<Topic> onSelect;
   final ValueChanged<Topic> onChanged;
   final void Function(String, Topic) onDeleted;
+  final VoidCallback onSelectBookmarked;
+  final bool bookmarkedSelected;
 
   @override
   State<_TopicMenuSheet> createState() => _TopicMenuSheetState();
@@ -641,11 +693,35 @@ class _TopicMenuSheet extends StatefulWidget {
 
 class _TopicMenuSheetState extends State<_TopicMenuSheet> {
   Stream<List<Topic>>? _topics;
+  DatabaseService? _db;
+  int _savedCount = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _topics ??= context.read<DatabaseService>().watchTopics();
+    final db = context.read<DatabaseService>();
+    if (_topics == null) {
+      _topics = db.watchTopics();
+      _db = db;
+      db.addListener(_loadSavedCount);
+      _loadSavedCount();
+    }
+  }
+
+  @override
+  void dispose() {
+    _db?.removeListener(_loadSavedCount);
+    super.dispose();
+  }
+
+  Future<void> _loadSavedCount() async {
+    final db = _db;
+    if (db == null) return;
+    final entries = await db.getAllDiaryEntries();
+    if (!mounted) return;
+    setState(() {
+      _savedCount = entries.where((e) => e.isBookmarked).length;
+    });
   }
 
   Future<void> _manageTopic(Topic topic, List<Topic> topics) async {
@@ -772,9 +848,19 @@ class _TopicMenuSheetState extends State<_TopicMenuSheet> {
                         .toList();
                     return ListView(
                       children: [
+                        ListTile(
+                          key: const Key('saved_bookmarks_menu_item'),
+                          selected: widget.bookmarkedSelected,
+                          leading: const Icon(Icons.bookmark),
+                          title: Text(l10n.savedLabel),
+                          trailing: Text('$_savedCount'),
+                          onTap: widget.onSelectBookmarked,
+                        ),
                         for (final t in topics)
                           ListTile(
-                            selected: t.id == widget.current.id,
+                            selected:
+                                !widget.bookmarkedSelected &&
+                                t.id == widget.current.id,
                             title: Text(t.title),
                             onTap: () => widget.onSelect(t),
                             onLongPress: () => _manageTopic(t, topics),

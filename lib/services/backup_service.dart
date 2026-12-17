@@ -127,66 +127,43 @@ class BackupService {
     ) as Map<String, dynamic>;
     if (LegacyImporter.isLegacy(map)) {
       return db.db.transaction(
-        () => LegacyImporter(db: db).importArchive(archive),
+        () => LegacyImporter(db: db, storage: storage).importArchive(archive),
       );
     }
     final format = map['format'];
     if (format != 'mydiary-flutter' && format != 'mydiary.v1') {
       return const ImportResult(ok: false, warnings: ['unknown_format']);
     }
-    {
-      final images = _extractImages(archive);
-      final originals = <String, Uint8List?>{};
-      try {
-        return await db.db.transaction(() async {
-          var t = 0, d = 0;
-          final profileData = map['profile'];
-          if (profileData is Map<String, dynamic>) {
-            final current = await db.getProfile();
-            final imported = UserProfile.fromJson(profileData);
-            await db.saveProfile(
-              UserProfile(
-                name: imported.name,
-                avatar: imported.avatar,
-                bannerBg: imported.bannerBg,
-                themeId: current.themeId,
-                language: current.language,
-              ),
-            );
-          }
-          for (final raw in (map['topics'] as List? ?? [])) {
-            final topic = Topic.fromJson(raw as Map<String, dynamic>);
-            if (topic.type != TopicType.diary) continue;
-            await db.upsertTopic(topic);
-            t++;
-          }
-          for (final raw in (map['diaries'] as List? ?? [])) {
-            final entry = DiaryEntry.fromJson(raw as Map<String, dynamic>);
-            final existing = await db.getDiaryEntry(entry.id);
-            if (existing == null) {
-              await db.insertDiaryEntry(entry);
-            } else {
-              await db.updateDiaryEntry(entry);
-            }
-            d++;
-          }
-          for (final image in images.entries) {
-            originals[image.key] = await storage.readImageBytes(image.key);
-            await storage.writeImageBytes(image.key, image.value);
-          }
-          return ImportResult(topics: t, diaries: d);
-        });
-      } catch (_) {
-        for (final entry in originals.entries) {
-          if (entry.value == null) {
-            await storage.deleteImage(entry.key);
-          } else {
-            await storage.writeImageBytes(entry.key, entry.value!);
-          }
+    final images = _extractImages(archive);
+    return commitStagedImages(
+      storage: storage,
+      images: images,
+      run: (promote) => db.db.transaction(() async {
+        var t = 0, d = 0;
+        final profileData = map['profile'];
+        if (profileData is Map<String, dynamic>) {
+          await db.saveProfile(UserProfile.fromJson(profileData));
         }
-        rethrow;
-      }
-    }
+        for (final raw in (map['topics'] as List? ?? [])) {
+          final topic = Topic.fromJson(raw as Map<String, dynamic>);
+          if (topic.type != TopicType.diary) continue;
+          await db.upsertTopic(topic);
+          t++;
+        }
+        for (final raw in (map['diaries'] as List? ?? [])) {
+          final entry = DiaryEntry.fromJson(raw as Map<String, dynamic>);
+          final existing = await db.getDiaryEntry(entry.id);
+          if (existing == null) {
+            await db.insertDiaryEntry(entry);
+          } else {
+            await db.updateDiaryEntry(entry);
+          }
+          d++;
+        }
+        await promote();
+        return ImportResult(topics: t, diaries: d);
+      }),
+    );
   }
 
   Future<ImportResult> importZip(dynamic file, {String? password}) async {
@@ -281,5 +258,47 @@ class BackupService {
   Uint8List _random(int n) {
     final r = Random.secure();
     return Uint8List.fromList(List<int>.generate(n, (_) => r.nextInt(256)));
+  }
+}
+
+/// Writes ZIP images to a staging prefix first, then copies them to dest
+/// only after [run] (typically a DB transaction) succeeds. Dest collisions
+/// are backed up and restored if dest write or [run] fails.
+Future<T> commitStagedImages<T>({
+  required StorageService storage,
+  required Map<String, Uint8List> images,
+  required Future<T> Function(Future<void> Function() promote) run,
+}) async {
+  final token = DateTime.now().microsecondsSinceEpoch;
+  String staged(String rel) => '.import_staging/$token/$rel';
+  try {
+    for (final image in images.entries) {
+      await storage.writeImageBytes(staged(image.key), image.value);
+    }
+    final originals = <String, Uint8List?>{};
+    try {
+      return await run(() async {
+        for (final image in images.entries) {
+          originals[image.key] = await storage.readImageBytes(image.key);
+          final bytes = await storage.readImageBytes(staged(image.key));
+          if (bytes != null) {
+            await storage.writeImageBytes(image.key, bytes);
+          }
+        }
+      });
+    } catch (_) {
+      for (final entry in originals.entries) {
+        if (entry.value == null) {
+          await storage.deleteImage(entry.key);
+        } else {
+          await storage.writeImageBytes(entry.key, entry.value!);
+        }
+      }
+      rethrow;
+    }
+  } finally {
+    for (final image in images.entries) {
+      await storage.deleteImage(staged(image.key));
+    }
   }
 }
