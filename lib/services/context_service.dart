@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -170,6 +171,9 @@ class ContextService {
 
   Future<({GpsPosition? pos, LocationFetchStatus status})>
   _readDevicePosition() async {
+    if (kIsWeb) {
+      return (pos: null, status: LocationFetchStatus.unavailable);
+    }
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();

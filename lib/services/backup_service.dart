@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -11,6 +10,8 @@ import '../models/diary_block.dart';
 import '../models/diary_entry.dart';
 import '../models/topic.dart';
 import '../models/user_profile.dart';
+import '../platform/io_bridge.dart'
+    if (dart.library.io) '../platform/io_bridge_io.dart';
 import 'database_service.dart';
 import 'legacy_importer.dart';
 import 'storage_service.dart';
@@ -74,17 +75,17 @@ class BackupService {
     return bytes;
   }
 
-  Future<File> exportZip({
+  Future<dynamic> exportZip({
     String? password,
-    required Directory outputDir,
+    required dynamic outputDir,
   }) async {
     final bytes = await exportBytes(password: password);
     if (!await outputDir.exists()) {
       await outputDir.create(recursive: true);
     }
-    final file = File(
+    final file = fileAt(
       p.join(
-        outputDir.path,
+        outputDir.path as String,
         'MyDiaryBackup_${DateTime.now().millisecondsSinceEpoch}.zip',
       ),
     );
@@ -188,8 +189,11 @@ class BackupService {
     }
   }
 
-  Future<ImportResult> importZip(File file, {String? password}) async {
-    return importBytes(await file.readAsBytes(), password: password);
+  Future<ImportResult> importZip(dynamic file, {String? password}) async {
+    return importBytes(
+      await file.readAsBytes() as Uint8List,
+      password: password,
+    );
   }
 
   Future<void> _addImages(Archive archive) async {

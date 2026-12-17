@@ -1,7 +1,4 @@
 import 'package:flutter/foundation.dart';
-
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -71,16 +68,12 @@ class PhotoOverviewScreen extends StatelessWidget {
                 return GestureDetector(
                   onTap: () async {
                     final svc = storage ?? StorageService();
-                    final bytes = kIsWeb
-                        ? await svc.readImageBytes(path)
-                        : null;
-                    final file = kIsWeb ? null : await svc.getImageFile(path);
+                    final bytes = await svc.readImageBytes(path);
                     if (!context.mounted) return;
                     await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => PhotoViewerScreen(
-                          imageFile: file,
                           imageBytes: bytes,
                           heroTag: path,
                         ),
@@ -108,26 +101,14 @@ class _Thumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) {
-      return FutureBuilder<Uint8List?>(
-        future: (storage ?? StorageService()).readImageBytes(relativePath),
-        builder: (context, snap) => snap.data == null
-            ? const Icon(Icons.image_outlined)
-            : Image.memory(snap.data!, fit: BoxFit.cover),
-      );
-    }
-    return FutureBuilder<File>(
-      future: (storage ?? StorageService()).getImageFile(relativePath),
-      builder: (context, snap) {
-        final file = snap.data;
-        if (file != null && file.existsSync()) {
-          return Image.file(file, fit: BoxFit.cover);
-        }
-        return const ColoredBox(
-          color: AppTheme.listBackgroundTaki,
-          child: Icon(Icons.image_outlined),
-        );
-      },
+    return FutureBuilder<Uint8List?>(
+      future: (storage ?? StorageService()).readImageBytes(relativePath),
+      builder: (context, snap) => snap.data == null
+          ? const ColoredBox(
+              color: AppTheme.listBackgroundTaki,
+              child: Icon(Icons.image_outlined),
+            )
+          : Image.memory(snap.data!, fit: BoxFit.cover),
     );
   }
 }

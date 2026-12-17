@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart' as drift;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/diary_block.dart';
@@ -11,6 +11,7 @@ import '../models/user_profile.dart';
 
 import 'database.dart' as db_drift;
 import 'diary_widget_service.dart';
+import 'web_diary_store.dart';
 
 // ---------------------------------------------------------------------------
 // Database Service (high-level operations)
@@ -18,13 +19,42 @@ import 'diary_widget_service.dart';
 
 /// High-level service exposing DAO-style operations and seeding a diary topic.
 class DatabaseService extends ChangeNotifier {
-  final db_drift.AppDatabase db;
+  final db_drift.AppDatabase? sqlite;
+  final WebDiaryStore? _web;
   final Uuid _uuid = const Uuid();
 
-  DatabaseService({db_drift.AppDatabase? database})
-    : db = database ?? db_drift.AppDatabase();
+  db_drift.AppDatabase get db {
+    final s = sqlite;
+    if (s == null) {
+      throw StateError('SQLite is not used on web');
+    }
+    return s;
+  }
+
+  bool get usesWebStore => _web != null;
+
+  DatabaseService({
+    db_drift.AppDatabase? database,
+    WebDiaryStore? webStore,
+    bool? useWebStore,
+  }) : _web =
+           webStore ??
+           ((useWebStore ?? (kIsWeb && database == null))
+               ? WebDiaryStore()
+               : null),
+       sqlite =
+           database ??
+           ((useWebStore ?? (kIsWeb && database == null))
+               ? null
+               : db_drift.AppDatabase());
 
   Future<void> init() async {
+    final web = _web;
+    if (web != null) {
+      await web.load();
+      await _publishWidgetCount();
+      return;
+    }
     final count = await db.topics.select().get();
     if (count.isEmpty) {
       await _insertDefaultTopics();
@@ -49,12 +79,20 @@ class DatabaseService extends ChangeNotifier {
   // --- Topics --------------------------------------------------------------
 
   Stream<List<Topic>> watchTopics() {
+    final web = _web;
+    if (web != null) return web.watchTopics();
     final query = db.select(db.topics)
       ..orderBy([(t) => drift.OrderingTerm.asc(t.sortOrder)]);
     return query.watch().map((rows) => rows.map(_rowToTopic).toList());
   }
 
   Future<List<Topic>> getAllTopics() async {
+    final web = _web;
+    if (web != null) {
+      final list = List<Topic>.from(web.topics)
+        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      return list;
+    }
     final rows = await (db.select(
       db.topics,
     )..orderBy([(t) => drift.OrderingTerm.asc(t.sortOrder)])).get();
@@ -62,6 +100,12 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> upsertTopic(Topic topic) async {
+    final web = _web;
+    if (web != null) {
+      await web.upsertTopic(topic);
+      notifyListeners();
+      return;
+    }
     await db
         .into(db.topics)
         .insertOnConflictUpdate(
@@ -78,6 +122,13 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> deleteDiaryTopic(String id) async {
+    final web = _web;
+    if (web != null) {
+      await web.deleteTopic(id);
+      await _publishWidgetCount();
+      notifyListeners();
+      return;
+    }
     await db.transaction(() async {
       final entries = await (db.select(db.diaries)
             ..where((d) => d.topicId.equals(id)))
@@ -107,6 +158,8 @@ class DatabaseService extends ChangeNotifier {
 
   /// Entries of one topic, newest first.
   Stream<List<DiaryEntry>> watchDiaryEntries(String topicId) {
+    final web = _web;
+    if (web != null) return web.watchDiaryEntries(topicId);
     final query =
         (db.select(db.diaries)
               ..where((d) => d.topicId.equals(topicId))
@@ -125,6 +178,13 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<DiaryEntry?> getDiaryEntry(String id) async {
+    final web = _web;
+    if (web != null) {
+      for (final e in web.diaries) {
+        if (e.id == id) return e;
+      }
+      return null;
+    }
     final row = await (db.select(
       db.diaries,
     )..where((d) => d.id.equals(id))).getSingleOrNull();
@@ -173,6 +233,13 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<String> insertDiaryEntry(DiaryEntry entry) async {
+    final web = _web;
+    if (web != null) {
+      final id = await web.upsertDiary(entry);
+      await _publishWidgetCount();
+      notifyListeners();
+      return id;
+    }
     final id = entry.id.isEmpty ? _uuid.v4() : entry.id;
     await db
         .into(db.diaries)
@@ -203,6 +270,13 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> updateDiaryEntry(DiaryEntry entry) async {
+    final web = _web;
+    if (web != null) {
+      await web.upsertDiary(entry);
+      await _publishWidgetCount();
+      notifyListeners();
+      return;
+    }
     await db.transaction(() async {
       await (db.update(db.diaries)..where((d) => d.id.equals(entry.id))).write(
         db_drift.DiariesCompanion(
@@ -229,6 +303,11 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> _publishWidgetCount() async {
+    final web = _web;
+    if (web != null) {
+      await DiaryWidgetService().publishCount(web.diaries.length);
+      return;
+    }
     final count = db.diaries.id.count();
     final query = db.selectOnly(db.diaries)..addColumns([count]);
     final row = await query.getSingle();
@@ -236,6 +315,12 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> setBookmarked(String id, bool value) async {
+    final web = _web;
+    if (web != null) {
+      await web.setBookmarked(id, value);
+      notifyListeners();
+      return;
+    }
     await (db.update(db.diaries)..where((d) => d.id.equals(id))).write(
       db_drift.DiariesCompanion(isBookmarked: drift.Value(value)),
     );
@@ -243,6 +328,13 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> deleteDiaryEntry(String id) async {
+    final web = _web;
+    if (web != null) {
+      await web.deleteDiary(id);
+      await _publishWidgetCount();
+      notifyListeners();
+      return;
+    }
     await (db.delete(db.diaryBlocks)..where((b) => b.diaryId.equals(id))).go();
     await (db.delete(db.diaries)..where((d) => d.id.equals(id))).go();
     await _publishWidgetCount();
@@ -277,6 +369,12 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> _changeTag(String oldName, String? newName) async {
+    final web = _web;
+    if (web != null) {
+      await web.changeTag(oldName, newName);
+      notifyListeners();
+      return;
+    }
     await db.transaction(() async {
       final rows = await db.select(db.diaries).get();
       for (final row in rows) {
@@ -308,6 +406,8 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<List<DiaryEntry>> getAllDiaryEntries() async {
+    final web = _web;
+    if (web != null) return List<DiaryEntry>.from(web.diaries);
     final rows = await db.select(db.diaries).get();
     final entries = <DiaryEntry>[];
     for (final row in rows) {
@@ -317,6 +417,15 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<List<DiaryBlock>> getPhotoBlocksForTopic(String topicId) async {
+    final web = _web;
+    if (web != null) {
+      return [
+        for (final e in web.diaries)
+          if (e.topicId == topicId)
+            for (final b in e.blocks)
+              if (b.type == BlockType.photo) b,
+      ];
+    }
     final entries = await (db.select(
       db.diaries,
     )..where((d) => d.topicId.equals(topicId))).get();
@@ -341,6 +450,8 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<UserProfile> getProfile() async {
+    final web = _web;
+    if (web != null) return web.profile;
     final row = await db.select(db.userProfileTable).getSingleOrNull();
     if (row == null) {
       return const UserProfile(name: '', themeId: 'taki_sky', language: 'vi');
@@ -355,6 +466,12 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> saveProfile(UserProfile profile) async {
+    final web = _web;
+    if (web != null) {
+      await web.saveProfile(profile);
+      notifyListeners();
+      return;
+    }
     await db
         .into(db.userProfileTable)
         .insertOnConflictUpdate(
@@ -370,9 +487,20 @@ class DatabaseService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<List<String>> getSearchHistory() async {
+    return List<String>.from(_web?.searchHistory ?? const []);
+  }
+
+  Future<void> saveSearchHistory(List<String> history) async {
+    final web = _web;
+    if (web == null) return;
+    await web.setSearchHistory(history);
+  }
+
   @override
   void dispose() {
-    db.close();
+    _web?.dispose();
+    sqlite?.close();
     super.dispose();
   }
 }

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -36,8 +35,8 @@ class LegacyImporter {
     return importJson(map);
   }
 
-  Future<ImportResult> importZip(File file) async {
-    final bytes = await file.readAsBytes();
+  Future<ImportResult> importZip(dynamic file) async {
+    final bytes = await file.readAsBytes() as List<int>;
     return importArchive(ZipDecoder().decodeBytes(bytes));
   }
 

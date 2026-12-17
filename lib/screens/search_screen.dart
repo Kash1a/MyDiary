@@ -51,9 +51,10 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    _loadRecent();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadTags();
+      if (!mounted) return;
+      _loadRecent();
+      _loadTags();
     });
   }
 
@@ -89,6 +90,13 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _loadRecent() async {
+    final db = _db ?? (mounted ? context.read<DatabaseService>() : null);
+    if (db != null && db.usesWebStore) {
+      final history = await db.getSearchHistory();
+      if (!mounted) return;
+      setState(() => _recent = history);
+      return;
+    }
     final sp = await SharedPreferences.getInstance();
     final raw = sp.getString(_recentKey);
     if (!mounted) return;
@@ -97,11 +105,20 @@ class _SearchScreenState extends State<SearchScreen> {
     });
   }
 
+  Future<void> _persistRecent() async {
+    final db = _db;
+    if (db != null && db.usesWebStore) {
+      await db.saveSearchHistory(_recent);
+      return;
+    }
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_recentKey, jsonEncode(_recent));
+  }
+
   Future<void> _saveRecent(String q) async {
     final next = [q, ..._recent.where((e) => e != q)].take(8).toList();
     _recent = next;
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_recentKey, jsonEncode(next));
+    await _persistRecent();
   }
 
   Future<void> _removeRecent(String? query) async {
@@ -112,8 +129,7 @@ class _SearchScreenState extends State<SearchScreen> {
         _recent.remove(query);
       }
     });
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_recentKey, jsonEncode(_recent));
+    await _persistRecent();
   }
 
   Future<void> _showActions(

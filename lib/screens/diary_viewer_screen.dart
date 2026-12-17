@@ -372,89 +372,45 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
                         if (block.type == BlockType.photo)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: kIsWeb
-                                ? FutureBuilder<Uint8List?>(
-                                    future: StorageService().readImageBytes(
-                                      block.content,
+                            child: FutureBuilder<Uint8List?>(
+                              future: StorageService().readImageBytes(
+                                block.content,
+                              ),
+                              builder: (context, snap) {
+                                final bytes = snap.data;
+                                if (bytes == null) {
+                                  return const SizedBox(
+                                    height: 120,
+                                    child: Icon(Icons.image_outlined),
+                                  );
+                                }
+                                return GestureDetector(
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => PhotoViewerScreen(
+                                        imageBytes: bytes,
+                                        heroTag: block.content,
+                                      ),
                                     ),
-                                    builder: (context, snap) {
-                                      final bytes = snap.data;
-                                      if (bytes == null) {
-                                        return const SizedBox(
-                                          height: 120,
-                                          child: Icon(Icons.image_outlined),
-                                        );
-                                      }
-                                      return GestureDetector(
-                                        onTap: () => Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => PhotoViewerScreen(
-                                              imageBytes: bytes,
-                                              heroTag: block.content,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Hero(
-                                          tag: block.content,
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              glass.innerBoxRadius,
-                                            ),
-                                            child: Image.memory(
-                                              bytes,
-                                              height: 220,
-                                              width: double.infinity,
-                                              fit: BoxFit.cover,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  )
-                                : FutureBuilder(
-                                    future: StorageService().getImageFile(
-                                      block.content,
-                                    ),
-                                    builder: (context, snap) {
-                                      final file = snap.data;
-                                      if (file == null || !file.existsSync()) {
-                                        return const SizedBox(
-                                          height: 120,
-                                          child: Center(
-                                            child: Icon(Icons.image_outlined),
-                                          ),
-                                        );
-                                      }
-                                      return GestureDetector(
-                                        onTap: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) => PhotoViewerScreen(
-                                                imageFile: file,
-                                                heroTag: block.content,
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                        child: Hero(
-                                          tag: block.content,
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              glass.innerBoxRadius,
-                                            ),
-                                            child: Image.file(
-                                              file,
-                                              height: 220,
-                                              width: double.infinity,
-                                              fit: BoxFit.cover,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
                                   ),
+                                  child: Hero(
+                                    tag: block.content,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        glass.innerBoxRadius,
+                                      ),
+                                      child: Image.memory(
+                                        bytes,
+                                        height: 220,
+                                        width: double.infinity,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                       ],
                     ],

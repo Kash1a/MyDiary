@@ -56,7 +56,7 @@ class AuthService {
   }) : _store = store ?? SecureAuthStore(),
        _passkeys =
            passkeys ?? WebAuthService(store: store ?? SecureAuthStore()),
-       _localAuth = localAuth ?? LocalAuthentication(),
+       _localAuth = kIsWeb ? null : (localAuth ?? LocalAuthentication()),
        _clock = clock ?? DateTime.now,
        supportsBiometric = supportsBiometric ?? !kIsWeb;
 
@@ -84,7 +84,7 @@ class AuthService {
 
   Future<void> removePasskey() => _passkeys.remove();
 
-  final LocalAuthentication _localAuth;
+  final LocalAuthentication? _localAuth;
   final int pbkdf2Iterations;
   final DateTime Function() _clock;
   final Future<bool> Function()? biometricFn;
@@ -143,8 +143,10 @@ class AuthService {
     if (!supportsBiometric) return false;
     final bio = biometricFn;
     if (bio != null) return bio();
+    final localAuth = _localAuth;
+    if (localAuth == null) return false;
     try {
-      return await _localAuth.authenticate(
+      return await localAuth.authenticate(
         localizedReason: 'Unlock My Diary',
         biometricOnly: true,
       );

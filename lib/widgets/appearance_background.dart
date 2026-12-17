@@ -1,7 +1,4 @@
 import 'package:flutter/foundation.dart';
-
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -25,7 +22,7 @@ class AppearanceBackground extends StatefulWidget {
 
 class _AppearanceBackgroundState extends State<AppearanceBackground> {
   String? _imagePath;
-  Future<File>? _imageFuture;
+  Future<Uint8List?>? _imageBytesFuture;
 
   @override
   Widget build(BuildContext context) {
@@ -61,34 +58,19 @@ class _AppearanceBackgroundState extends State<AppearanceBackground> {
       case BackgroundType.image:
         if (_imagePath != config.imagePath) {
           _imagePath = config.imagePath;
-          _imageFuture = _imagePath == null
+          _imageBytesFuture = _imagePath == null
               ? null
-              : (kIsWeb ? null : StorageService().getImageFile(_imagePath!));
+              : StorageService().readImageBytes(_imagePath!);
         }
-        if (kIsWeb) {
-          background = FutureBuilder<Uint8List?>(
-            future: _imagePath == null
-                ? null
-                : StorageService().readImageBytes(_imagePath!),
-            builder: (context, snapshot) => snapshot.data == null
-                ? ColoredBox(color: fallback)
-                : Image.memory(
-                    snapshot.data!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => ColoredBox(color: fallback),
-                  ),
-          );
-          break;
-        }
-        background = FutureBuilder<File>(
-          future: _imageFuture,
-          builder: (context, snapshot) => snapshot.hasData
-              ? Image.file(
+        background = FutureBuilder<Uint8List?>(
+          future: _imageBytesFuture,
+          builder: (context, snapshot) => snapshot.data == null
+              ? ColoredBox(color: fallback)
+              : Image.memory(
                   snapshot.data!,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => ColoredBox(color: fallback),
-                )
-              : ColoredBox(color: fallback),
+                ),
         );
     }
     return Stack(

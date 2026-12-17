@@ -1,7 +1,7 @@
 import 'diary_block.dart';
 
 /// Parse a tag field: comma-separated, with optional double quotes so a tag
-/// may contain a comma (`"hello, world", travel`).
+/// may contain a comma.
 List<String> parseTagInput(String raw) {
   final tags = <String>[];
   final buf = StringBuffer();

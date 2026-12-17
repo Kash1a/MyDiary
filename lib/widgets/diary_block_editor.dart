@@ -1,7 +1,4 @@
 import 'package:flutter/foundation.dart';
-
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -170,49 +167,22 @@ class _PhotoThumb extends StatelessWidget {
   final String path;
   final bool expand;
 
-  Future<File?> _resolve() async {
-    final direct = File(path);
-    if (await direct.exists()) return direct;
-    try {
-      final resolved = await StorageService().getImageFile(path);
-      if (await resolved.exists()) return resolved;
-    } catch (_) {}
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) {
-      return FutureBuilder<Uint8List?>(
-        future: StorageService().readImageBytes(path),
-        builder: (context, snap) => snap.data == null
-            ? const Icon(Icons.image_outlined)
-            : Image.memory(
-                snap.data!,
-                width: expand ? double.infinity : 48,
-                height: expand ? double.infinity : 48,
-                fit: BoxFit.cover,
-              ),
-      );
-    }
-    return FutureBuilder<File?>(
-      future: _resolve(),
-      builder: (context, snap) {
-        final file = snap.data;
-        if (file != null) {
-          return Image.file(
-            file,
-            width: expand ? double.infinity : 48,
-            height: expand ? double.infinity : 48,
-            fit: BoxFit.cover,
-          );
-        }
-        return SizedBox(
-          width: expand ? double.infinity : 48,
-          height: expand ? double.infinity : 48,
-          child: const Icon(Icons.image_outlined),
-        );
-      },
+    return FutureBuilder<Uint8List?>(
+      future: StorageService().readImageBytes(path),
+      builder: (context, snap) => snap.data == null
+          ? SizedBox(
+              width: expand ? double.infinity : 48,
+              height: expand ? double.infinity : 48,
+              child: const Icon(Icons.image_outlined),
+            )
+          : Image.memory(
+              snap.data!,
+              width: expand ? double.infinity : 48,
+              height: expand ? double.infinity : 48,
+              fit: BoxFit.cover,
+            ),
     );
   }
 }

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -8,20 +6,26 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../platform/io_bridge.dart'
+    if (dart.library.io) '../platform/io_bridge_io.dart';
+
 /// Stores images under the app documents directory as relative paths.
 class StorageService {
   StorageService({this.documentsDir});
 
-  Directory? documentsDir;
+  dynamic documentsDir;
   final _uuid = const Uuid();
 
-  Future<Directory> _docs() async {
+  Future<dynamic> _docs() async {
+    if (kIsWeb) {
+      throw UnsupportedError('path_provider is not used on web');
+    }
     return documentsDir ??= await getApplicationDocumentsDirectory();
   }
 
-  Future<String> saveImage(File source) async {
-    final ext = p.extension(source.path);
-    return saveImageBytes(await source.readAsBytes(), ext);
+  Future<String> saveImage(dynamic source) async {
+    final ext = p.extension(source.path as String);
+    return saveImageBytes(await source.readAsBytes() as Uint8List, ext);
   }
 
   Future<String> saveImageBytes(Uint8List bytes, String ext) async {
@@ -40,7 +44,7 @@ class StorageService {
       return value == null ? null : base64Decode(value);
     }
     final file = await getImageFile(relativePath);
-    return await file.exists() ? file.readAsBytes() : null;
+    return await file.exists() ? await file.readAsBytes() : null;
   }
 
   Future<void> writeImageBytes(String relativePath, Uint8List bytes) async {
@@ -69,8 +73,8 @@ class StorageService {
     }
   }
 
-  Future<File> getImageFile(String relativePath) async {
+  Future<dynamic> getImageFile(String relativePath) async {
     final docs = await _docs();
-    return File(p.join(docs.path, relativePath));
+    return fileAt(p.join(docs.path as String, relativePath));
   }
 }

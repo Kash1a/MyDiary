@@ -183,13 +183,11 @@ class DiaryWidgetService {
   }
 
   Future<void> _refreshWidget() async {
-    try {
-      await const MethodChannel('mydiary/diary_widget')
+    unawaited(
+      const MethodChannel('mydiary/diary_widget')
           .invokeMethod<void>('refresh')
-          .timeout(const Duration(milliseconds: 300));
-    } catch (_) {
-      // Widget refresh must not affect saving an entry.
-    }
+          .catchError((_) {}),
+    );
   }
 
   static bool isNewEntryDeepLink(String? uri) {
