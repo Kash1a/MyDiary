@@ -1,122 +1,216 @@
-[README.md](https://github.com/user-attachments/files/36506878/README.md)
 # My Diary
 
-A personal journaling app built with Flutter, designed for local-first privacy, smooth everyday writing, and flexible visual customization on Android and the Web (PWA).
+[![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Web%20(PWA)-3DDC84?logo=android&logoColor=white)](https://github.com/Kash1a/MyDiary/releases)
+[![Live PWA](https://img.shields.io/badge/Live-PWA%20Demo-4A90E2?logo=googlechrome&logoColor=white)](https://kash1a.github.io/MyDiary/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
+
+A local-first personal journaling application built with Flutter for **Android** and **Web (PWA)**. Designed around privacy, speed, and visual customization, **My Diary** keeps all notebooks, entries, media, and preferences stored locally on your device—with no accounts, no cloud lock-in, and no tracking.
+
+---
+
+## Table of Contents
+
+- [Download & Live Demo](#download--live-demo)
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Architecture & Tech Stack](#architecture--tech-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Building for Production](#building-for-production)
+- [Platform Differences & Known Limitations](#platform-differences--known-limitations)
+- [Roadmap](#roadmap)
+- [Privacy](#privacy)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
 
 ## Download & Live Demo
 
-- **Android APK:** Download the latest release from [GitHub Releases](https://github.com/Kash1a/MyDiary/releases).
-- **Web / PWA:** Open `https://kash1a.github.io/MyDiary/` in your browser and install it to your home screen for a standalone app experience.
+| Platform | Access | Notes |
+| :--- | :--- | :--- |
+| **Android (APK)** | [Download Latest Release](https://github.com/Kash1a/MyDiary/releases) | Full native experience with SQLite storage, PIN/biometric lock, GPS context, and Home Screen Widget. |
+| **Web (PWA)** | [Open Live App](https://kash1a.github.io/MyDiary/) | Installable Progressive Web App (`standalone` mode). Add to your home screen from Chrome, Edge, or Safari. |
+
+---
 
 ## Features
 
-### Notebooks & Timeline
-- Organize entries across multiple notebooks and switch between them from the menu sheet.
-- Long-press any notebook to rename or delete it (includes confirmation and protects the last remaining notebook from deletion).
-- Browse entries in a clean chronological timeline with instant updates after creating, editing, or deleting entries.
+### Notebooks & Chronological Timeline
+- Organize entries into multiple independent notebooks and switch between them seamlessly from the navigation sheet.
+- Long-press any notebook to rename or delete it, with confirmation dialogs and built-in protection preventing deletion of the last remaining notebook.
+- Smooth, reactive timeline view that updates immediately after creating, editing, or deleting entries.
 
-### Rich Diary Entries
-- Create and read entries in dedicated composer and reader sheets.
-- Record titles, full body text, mood, weather, detailed location, tags, and photos.
-- Optional GPS-based auto-weather and detailed address toggles in Settings.
+### Rich Diary Composer & Reader
+- Dedicated sheet-based composer and distraction-free reader views.
+- Capture titles, structured body content, mood, weather, detailed location, custom tags, and photos.
+- Optional GPS-based auto-weather and detailed address lookup configurable in Settings.
+- Automatic draft handling and photo overview gallery for browsing attached memories.
 
-### Calendar & Search
-- Interactive monthly calendar that highlights the current day, selected date, and dates containing entries.
-- Full-text search across all notebooks with synchronized tag filtering.
-- Manage tags and history directly in Search:
-  - Long-press a tag chip to rename or delete it across matching entries.
-  - Long-press a recent search item to remove it, or clear all search history at once.
+### Interactive Calendar & Full-Text Search
+- Monthly calendar view highlighting the current date, selected date, and days containing entries.
+- Fast full-text search across all notebooks with synchronized tag filtering.
+- Direct tag and history management inside Search:
+  - Long-press any tag chip to rename or remove it across all matching entries.
+  - Long-press a recent search entry to delete it, or clear all search history in one action.
 
-### Themes & Customization
-- Switch between built-in **Sky** and **Coral** themes or craft a custom accent color using the HSL color picker with presets and live preview.
-- Toggle Light Mode and Dark Mode across the app.
-- Customize the timeline background with theme-matched colors, soft colors, 4 preset gradients, a custom dual-color gradient editor, or a photo from your gallery.
-- Accessibility toggle for reduced motion.
+### Themes & Visual Customization
+- Switch between built-in **Sky** and **Coral** themes, or create a custom accent palette using the HSL color picker with presets and live preview.
+- Full **Light Mode** and **Dark Mode** support across every screen and sheet.
+- Customize the timeline backdrop with theme-matched solids, soft pastels, 4 preset gradients, a custom dual-color gradient editor, or a photo from your device gallery.
+- Built-in **Reduced Motion** accessibility toggle.
 
-### Android Home Screen Widget
-- Native Android widget displaying your active notebook name, current date, entry count, and a quick **+ New Entry** shortcut.
-- Dynamically syncs colors with your active theme (including custom HSL themes) and Dark Mode.
+### Native Android Home Screen Widget
+- Native Kotlin `AppWidgetProvider` displaying the active notebook name, current date, entry count, and a quick **+ New Entry** shortcut.
+- Dynamically synchronizes colors with your active theme—including custom HSL themes—and Dark Mode state.
 
-### Web & PWA Support
-- Installable Progressive Web App (`standalone` display mode) with responsive browser storage (`WebDiaryStore` via `SharedPreferences`) so entries persist across page reloads.
-- Platform-safe abstractions for file I/O and mobile-only native plugins.
+### Web & Progressive Web App (PWA) Support
+- Installable `standalone` web app with custom icons, theme metadata, and responsive layout.
+- Persistent browser storage (`WebDiaryStore` backed by `SharedPreferences`) so notebooks, entries, tags, and search history survive page reloads.
+- Platform-safe conditional I/O (`lib/platform/`) and graceful no-op guards for mobile-only native plugins.
 
-### Security & Localization
-- Local-first storage so diary entries stay on your device.
-- PIN lock protection (`local_auth`), profile settings, and backup support.
-- Multi-language interface configured via Flutter `.arb` localization files.
+### Security, Backup & Localization
+- Local PIN and biometric lock support via `local_auth` on mobile.
+- User profile customization (display name, avatar, banner) and local backup/export utilities.
+- Multi-language architecture powered by Flutter `l10n` (`.arb` localization files).
 
-## Tech Stack
+---
 
-- **Framework:** Flutter & Dart
-- **State Management:** `provider`
-- **Local Database & Storage:** SQLite (`sqlite3`, `sqlite3_flutter_libs`) on Android; `SharedPreferences` (`WebDiaryStore`) on Web
-- **Authentication:** `local_auth`
-- **Location:** `geolocator`
-- **Localization:** Flutter `l10n` / ARB code generation
-- **Android Widget:** Native Kotlin (`AppWidgetProvider`) & XML layouts
+## Architecture & Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Framework** | Flutter & Dart |
+| **State Management** | `provider` |
+| **Android Storage** | SQLite / Drift (`sqlite3`, `sqlite3_flutter_libs`) |
+| **Web Storage** | `WebDiaryStore` (JSON persistence via `SharedPreferences`) |
+| **Authentication** | `local_auth` (PIN / Biometrics on mobile) |
+| **Location Services** | `geolocator` |
+| **Localization** | Flutter `gen-l10n` / ARB |
+| **Android Widget** | Native Kotlin (`AppWidgetProvider`) & XML layouts |
+
+---
+
+## Project Structure
+
+```text
+MyDiary/
+├── android/                  # Android native project & AppWidget
+│   └── app/src/main/         # DiaryWidgetProvider.kt, widget XML layouts
+├── lib/
+│   ├── l10n/                 # ARB translation files & generated localizations
+│   ├── models/               # Core domain models (entries, blocks, topics, profile)
+│   ├── platform/             # Conditional IO/Web bridge implementations
+│   ├── screens/              # Timeline, calendar, search, editor, viewer, settings
+│   ├── services/             # Database, WebDiaryStore, search, backup, widget sync
+│   ├── theme/                # Theme definitions, HSL picker, background styling
+│   └── widgets/              # Reusable UI components & PWA UX bridges
+├── web/                      # PWA manifest, icons, service worker, index.html
+├── test/                     # Unit and widget test suite
+└── pubspec.yaml              # Dependencies and project configuration
+```
+
+---
 
 ## Getting Started
 
 ### Prerequisites
-- Flutter SDK (with Dart)
-- Android Studio / Android SDK (for Android builds and emulator testing)
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart included)
+- Android Studio / Android SDK (required for Android builds and emulators)
+- Chrome or Edge (for local Web/PWA testing)
 
-### Setup & Run
+### Installation & Local Run
 
 ```bash
 git clone [https://github.com/Kash1a/MyDiary.git](https://github.com/Kash1a/MyDiary.git)
 cd MyDiary
 flutter pub get
 flutter gen-l10n
+```
+
+Run on a connected Android device or emulator:
+```bash
 flutter run
 ```
 
-### Run Tests
+Run on Web (Chrome):
+```bash
+flutter run -d chrome
+```
+
+### Static Analysis & Tests
 
 ```bash
 flutter analyze
 flutter test
 ```
 
-## Building for Release
+---
 
-### Android APK
-Create a local signing config file at `android/key.properties` (excluded from Git) pointing to your own keystore, then run:
+## Building for Production
+
+### Android Release APK
+
+Create a local signing configuration at `android/key.properties` (excluded from Git) referencing your keystore:
+
+```properties
+storePassword=your-store-password
+keyPassword=your-key-password
+keyAlias=your-key-alias
+storeFile=/path/to/your-release-key.jks
+```
+
+Then build the release APK:
 
 ```bash
 flutter build apk --release
 ```
 
-The output APK will be generated at `build/app/outputs/flutter-apk/app-release.apk`.
+Output location: `build/app/outputs/flutter-apk/app-release.apk`
 
-### Web / PWA
+### Web / PWA Bundle
+
+Build the static bundle for GitHub Pages (adjust `--base-href` to `/` if deploying to a root domain):
 
 ```bash
 flutter build web --release --base-href "/MyDiary/"
 ```
 
-The static PWA bundle will be generated in `build/web/`.
+Output location: `build/web/`
 
-## Project Structure
+---
 
-```text
-MyDiary/
-├── android/                # Android platform files & native AppWidget
-│   └── app/src/main/       # DiaryWidgetProvider.kt, widget XML layouts
-├── lib/
-│   ├── l10n/               # ARB translation files & generated AppLocalizations
-│   ├── models/             # Data models (diary entries, blocks, topics, profile)
-│   ├── platform/           # Conditional IO/Web bridges
-│   ├── screens/            # Timeline, calendar, search, editor, viewer, settings
-│   ├── services/           # SQLite/Web storage, search, backup, widget sync
-│   ├── theme/              # App themes, custom colors, and background styling
-│   └── widgets/            # Reusable UI components and PWA bridges
-├── web/                    # PWA manifest, icons, and web entry point
-├── test/                   # Unit and widget tests
-└── pubspec.yaml            # Dependencies and app metadata
-```
+## Platform Differences & Known Limitations
+
+- **Storage Engine:** Android uses a local SQLite database; Web uses browser `SharedPreferences` (`WebDiaryStore`), which is bound to the browser profile and subject to browser storage quotas.
+- **Native-Only Features:** The Home Screen Widget (`AppWidgetProvider`), biometric/PIN hardware lock (`local_auth`), and background GPS context are Android-only and safely disabled on Web.
+- **iOS PWA Installation:** On iOS Safari, PWAs must be installed manually via **Share → Add to Home Screen**.
+
+---
+
+## Roadmap
+
+- [ ] Encrypted local backup export/import across Android and Web
+- [ ] Additional localization packs and community translations
+- [ ] Optional entry bookmarks and rich media blocks
+- [ ] iOS native build support
+
+---
 
 ## Privacy
 
-All diary content, notebooks, tags, and preferences are stored locally on your device or browser. Location access is only used when you enable GPS-based weather or detailed address features on mobile.
+All diary entries, notebooks, tags, images, and app settings remain strictly on your device or browser. Location permissions are only requested if you explicitly enable GPS-based weather or detailed address features on Android.
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature suggestions are welcome:
+
+1. Fork the repository.
+2. Create a feature branch (`git checkout -b feat/your-feature`).
+3. Ensure `flutter analyze` and `flutter test` pass.
+4. Open a Pull Request with a clear summary of your changes.
+
+---
