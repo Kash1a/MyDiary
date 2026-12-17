@@ -1,0 +1,8 @@
+<resources>
+    <color name="launcher_sky">#4A90E2</color>
+    <color name="widget_sky_start">#EAF5FF</color>
+    <color name="widget_sky_end">#C8E4FC</color>
+    <color name="widget_text">#183B5B</color>
+    <color name="widget_action">#235D96</color>
+    <color name="widget_action_text">#FFFFFF</color>
+</resources>

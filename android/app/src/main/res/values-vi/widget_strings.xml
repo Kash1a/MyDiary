@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_zero_entries">0 nhật ký</string>
+    <string name="widget_new_entry">+ Viết mới</string>
+    <plurals name="widget_entry_count"><item quantity="other">%d nhật ký</item></plurals>
+</resources>

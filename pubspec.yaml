@@ -1,0 +1,66 @@
+name: my_diary
+description: "My Diary (マイ日記) — offline-first diary app inspired by Your Name."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+
+  # State management
+  provider: ^6.1.0
+
+  # Database & storage
+  drift: ^2.18.0
+  drift_flutter: ^0.2.0
+  sqlite3_flutter_libs: ^0.5.0
+  path_provider: ^2.1.0
+  path: ^1.9.0
+  shared_preferences: ^2.2.0
+
+  # Utilities
+  intl: ^0.20.3
+  uuid: ^4.4.0
+  http: ^1.2.0
+  geolocator: ^13.0.0
+  geocoding: ^3.0.0
+  image_picker: ^1.1.0
+  url_launcher: ^6.2.0
+  table_calendar: ^3.1.0
+  cupertino_ui: ^1.1.8
+  flutter_secure_storage: ^11.2.0
+  local_auth: ^3.0.3
+  crypto: ^3.0.8
+  pointycastle: ^4.0.0
+  archive: ^4.7.1
+  file_picker: ^13.6.1
+
+dev_dependencies:
+  integration_test:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.18.0
+  build_runner: ^2.4.0
+
+flutter:
+  generate: true
+  uses-material-design: true
+
+  fonts:
+    - family: M PLUS Rounded 1c
+      fonts:
+        - asset: assets/fonts/MPLUSRounded1c-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/MPLUSRounded1c-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/MPLUSRounded1c-Bold.ttf
+          weight: 700
