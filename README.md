@@ -3,7 +3,6 @@
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Web%20(PWA)-3DDC84?logo=android&logoColor=white)](https://github.com/Kash1a/MyDiary/releases)
 [![Live PWA](https://img.shields.io/badge/Live-PWA%20Demo-4A90E2?logo=googlechrome&logoColor=white)](https://kash1a.github.io/MyDiary/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
 
 A local-first personal journaling application built with Flutter for **Android** and **Web (PWA)**. Designed around privacy, speed, and visual customization, **My Diary** keeps all notebooks, entries, media, and preferences stored locally on your device—with no accounts, no cloud lock-in, and no tracking.
 
