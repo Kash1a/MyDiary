@@ -12,23 +12,12 @@ import '../models/topic.dart';
 import '../models/user_profile.dart';
 import '../platform/io_bridge.dart'
     if (dart.library.io) '../platform/io_bridge_io.dart';
+import 'backup_merge.dart';
 import 'database_service.dart';
 import 'legacy_importer.dart';
 import 'storage_service.dart';
 
-class ImportResult {
-  const ImportResult({
-    this.topics = 0,
-    this.diaries = 0,
-    this.warnings = const [],
-    this.ok = true,
-  });
-
-  final int topics;
-  final int diaries;
-  final List<String> warnings;
-  final bool ok;
-}
+export 'backup_merge.dart' show ImportResult;
 
 class BackupService {
   BackupService({required this.db, StorageService? storage})
@@ -126,43 +115,55 @@ class BackupService {
       utf8.decode(jsonFile.content as List<int>),
     ) as Map<String, dynamic>;
     if (LegacyImporter.isLegacy(map)) {
-      return db.db.transaction(
-        () => LegacyImporter(db: db, storage: storage).importArchive(archive),
-      );
+      Future<ImportResult> runLegacy() =>
+          LegacyImporter(db: db, storage: storage).importArchive(archive);
+      if (db.usesWebStore) return runLegacy();
+      return db.db.transaction(runLegacy);
     }
     final format = map['format'];
     if (format != 'mydiary-flutter' && format != 'mydiary.v1') {
       return const ImportResult(ok: false, warnings: ['unknown_format']);
     }
     final images = _extractImages(archive);
+    Future<ImportResult> merge(Future<void> Function() promote) async {
+      final profileData = map['profile'];
+      final topics = <Topic>[];
+      final flags = <bool>[];
+      for (final raw in (map['topics'] as List? ?? [])) {
+        if (raw is! Map<String, dynamic>) {
+          throw const FormatException('invalid topic');
+        }
+        final topic = Topic.fromJson(raw);
+        if (topic.type != TopicType.diary) continue;
+        topics.add(topic);
+        flags.add(raw['is_default'] == true);
+      }
+      final diaries = <DiaryEntry>[];
+      for (final raw in (map['diaries'] as List? ?? [])) {
+        if (raw is! Map<String, dynamic>) {
+          throw const FormatException('invalid diary');
+        }
+        diaries.add(DiaryEntry.fromJson(raw));
+      }
+      final result = await db.mergeImportedData(
+        topics: topics,
+        diaries: diaries,
+        topicIsDefault: flags,
+        profile: profileData is Map<String, dynamic>
+            ? UserProfile.fromJson(profileData)
+            : null,
+      );
+      await promote();
+      return result;
+    }
+
     return commitStagedImages(
       storage: storage,
       images: images,
-      run: (promote) => db.db.transaction(() async {
-        var t = 0, d = 0;
-        final profileData = map['profile'];
-        if (profileData is Map<String, dynamic>) {
-          await db.saveProfile(UserProfile.fromJson(profileData));
-        }
-        for (final raw in (map['topics'] as List? ?? [])) {
-          final topic = Topic.fromJson(raw as Map<String, dynamic>);
-          if (topic.type != TopicType.diary) continue;
-          await db.upsertTopic(topic);
-          t++;
-        }
-        for (final raw in (map['diaries'] as List? ?? [])) {
-          final entry = DiaryEntry.fromJson(raw as Map<String, dynamic>);
-          final existing = await db.getDiaryEntry(entry.id);
-          if (existing == null) {
-            await db.insertDiaryEntry(entry);
-          } else {
-            await db.updateDiaryEntry(entry);
-          }
-          d++;
-        }
-        await promote();
-        return ImportResult(topics: t, diaries: d);
-      }),
+      run: (promote) {
+        if (db.usesWebStore) return merge(promote);
+        return db.db.transaction(() => merge(promote));
+      },
     );
   }
 
@@ -280,6 +281,7 @@ Future<T> commitStagedImages<T>({
       return await run(() async {
         for (final image in images.entries) {
           originals[image.key] = await storage.readImageBytes(image.key);
+          if (originals[image.key] != null) continue;
           final bytes = await storage.readImageBytes(staged(image.key));
           if (bytes != null) {
             await storage.writeImageBytes(image.key, bytes);

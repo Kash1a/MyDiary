@@ -453,6 +453,248 @@ void main() {
     importer.db.dispose();
   });
 
+  DiaryEntry entryOf({
+    required String id,
+    required String topicId,
+    required DateTime created,
+    String title = 'T',
+    String body = 'body',
+    List<DiaryBlock>? blocks,
+  }) {
+    return DiaryEntry(
+      id: id,
+      topicId: topicId,
+      createdAt: created,
+      updatedAt: created,
+      title: title,
+      mood: Mood.neutral,
+      weather: const Weather(
+        condition: WeatherCondition.sunny,
+        source: WeatherSource.manual,
+      ),
+      location: const Location(name: ''),
+      blocks: blocks ??
+          [
+            DiaryBlock(position: 0, type: BlockType.text, content: body),
+          ],
+    );
+  }
+
+  Uint8List zipPayload(Map<String, dynamic> payload, {Map<String, List<int>> images = const {}}) {
+    final json = utf8.encode(jsonEncode(payload));
+    final archive = Archive()
+      ..addFile(ArchiveFile('backup.json', json.length, json));
+    for (final e in images.entries) {
+      archive.addFile(ArchiveFile(e.key, e.value.length, e.value));
+    }
+    return Uint8List.fromList(ZipEncoder().encode(archive));
+  }
+
+  test('additive merge: old default UUID + local custom notebooks', () async {
+    final localDefault = (await db.getAllTopics()).first;
+    await db.insertDiaryEntry(
+      entryOf(
+        id: 'local-new',
+        topicId: localDefault.id,
+        created: DateTime(2026, 6, 1),
+        title: 'New local',
+        body: 'on device',
+      ),
+    );
+    await db.upsertTopic(
+      const Topic(
+        id: 'custom-keep',
+        title: 'Work',
+        subtitle: '',
+        color: '#111111',
+        type: TopicType.diary,
+        sortOrder: 2,
+      ),
+    );
+    final bytes = zipPayload({
+      'format': 'mydiary-flutter',
+      'topics': [
+        {
+          'id': 'old-default-uuid',
+          'title': 'My Diary',
+          'type': 'diary',
+          'sort_order': 0,
+        },
+      ],
+      'diaries': [
+        entryOf(
+          id: 'old-entry',
+          topicId: 'old-default-uuid',
+          created: DateTime(2024, 1, 1),
+          title: 'Old',
+          body: 'from backup',
+        ).toJson(),
+      ],
+    });
+    expect((await backup.importBytes(bytes)).ok, isTrue);
+    final topics = await db.getAllTopics();
+    expect(topics.where((t) => t.title == 'My Diary').length, 1);
+    expect(topics.any((t) => t.id == 'custom-keep'), isTrue);
+    expect(topics.any((t) => t.id == 'old-default-uuid'), isFalse);
+    final entries = await db.getAllDiaryEntries();
+    expect(entries.map((e) => e.id).toSet(), {'local-new', 'old-entry'});
+    expect(entries.every((e) => e.topicId == localDefault.id), isTrue);
+  });
+
+  test('additive merge: same notebook name different ids', () async {
+    await db.upsertTopic(
+      const Topic(
+        id: 'local-travel',
+        title: 'Du lịch',
+        subtitle: '',
+        color: '#4A90E2',
+        type: TopicType.diary,
+        sortOrder: 3,
+      ),
+    );
+    await db.insertDiaryEntry(
+      entryOf(
+        id: 'entry-a',
+        topicId: 'local-travel',
+        created: DateTime(2026, 2, 1),
+        title: 'A',
+        body: 'local A',
+      ),
+    );
+    final bytes = zipPayload({
+      'format': 'mydiary-flutter',
+      'topics': [
+        {
+          'id': 'backup-travel',
+          'title': 'du lịch',
+          'type': 'diary',
+          'sort_order': 1,
+        },
+      ],
+      'diaries': [
+        entryOf(
+          id: 'entry-b',
+          topicId: 'backup-travel',
+          created: DateTime(2026, 3, 1),
+          title: 'B',
+          body: 'backup B',
+        ).toJson(),
+      ],
+    });
+    expect((await backup.importBytes(bytes)).ok, isTrue);
+    final travel = (await db.getAllTopics()).where(
+      (t) => t.title.toLowerCase().contains('du lịch') || t.title.toLowerCase() == 'du lịch',
+    );
+    expect(travel.length, 1);
+    expect(travel.single.id, 'local-travel');
+    final inBook = (await db.getAllDiaryEntries())
+        .where((e) => e.topicId == 'local-travel')
+        .map((e) => e.id)
+        .toSet();
+    expect(inBook, {'entry-a', 'entry-b'});
+  });
+
+  test('additive merge: same id keeps local edits, no duplicate', () async {
+    final topic = (await db.getAllTopics()).first;
+    await db.insertDiaryEntry(
+      entryOf(
+        id: 'shared-x',
+        topicId: topic.id,
+        created: DateTime(2026, 1, 1),
+        title: 'X',
+        body: 'edited on device',
+      ),
+    );
+    final bytes = zipPayload({
+      'format': 'mydiary-flutter',
+      'topics': [
+        {
+          'id': topic.id,
+          'title': topic.title,
+          'type': 'diary',
+          'sort_order': 0,
+        },
+      ],
+      'diaries': [
+        entryOf(
+          id: 'shared-x',
+          topicId: topic.id,
+          created: DateTime(2026, 1, 1),
+          title: 'X',
+          body: 'old backup body',
+        ).toJson(),
+      ],
+    });
+    await backup.importBytes(bytes);
+    final matches = (await db.getAllDiaryEntries()).where((e) => e.id == 'shared-x');
+    expect(matches.length, 1);
+    expect(matches.single.blocks.single.content, 'edited on device');
+  });
+
+  test('additive merge: re-import same backup does not duplicate', () async {
+    final bytes = zipPayload({
+      'format': 'mydiary-flutter',
+      'topics': [
+        {'id': 'fresh-book', 'title': 'Fresh', 'type': 'diary', 'sort_order': 4},
+      ],
+      'diaries': [
+        entryOf(
+          id: 'fresh-d',
+          topicId: 'fresh-book',
+          created: DateTime(2025, 5, 5),
+          title: 'Once',
+          body: 'once',
+        ).toJson(),
+      ],
+    });
+    await backup.importBytes(bytes);
+    final topics1 = (await db.getAllTopics()).length;
+    final diaries1 = (await db.getAllDiaryEntries()).length;
+    await backup.importBytes(bytes);
+    await backup.importBytes(bytes);
+    expect((await db.getAllTopics()).length, topics1);
+    expect((await db.getAllDiaryEntries()).length, diaries1);
+  });
+
+  test('additive merge: existing images are not overwritten', () async {
+    final dest = Directory('${tmp.path}/keep_images');
+    final image = File('${dest.path}/images/photo.jpg');
+    await image.parent.create(recursive: true);
+    await image.writeAsBytes([1, 2, 3]);
+    final importer = BackupService(
+      db: db,
+      storage: StorageService(documentsDir: dest),
+    );
+    final bytes = zipPayload(
+      {
+        'format': 'mydiary-flutter',
+        'topics': [
+          {'id': 'img-book', 'title': 'Photos', 'type': 'diary', 'sort_order': 5},
+        ],
+        'diaries': [
+          entryOf(
+            id: 'img-d',
+            topicId: 'img-book',
+            created: DateTime(2026, 4, 1),
+            title: 'Pic',
+            blocks: const [
+              DiaryBlock(
+                position: 0,
+                type: BlockType.photo,
+                content: 'images/photo.jpg',
+              ),
+            ],
+          ).toJson(),
+        ],
+      },
+      images: {
+        'images/photo.jpg': [9, 9, 9],
+      },
+    );
+    expect((await importer.importBytes(bytes)).ok, isTrue);
+    expect(await image.readAsBytes(), [1, 2, 3]);
+  });
+
   test('warns when location address or coords present', () {
     final entries = [
       DiaryEntry(

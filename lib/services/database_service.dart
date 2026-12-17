@@ -9,6 +9,7 @@ import '../models/diary_entry.dart';
 import '../models/topic.dart';
 import '../models/user_profile.dart';
 
+import 'backup_merge.dart';
 import 'database.dart' as db_drift;
 import 'diary_widget_service.dart';
 import 'web_diary_store.dart';
@@ -115,6 +116,70 @@ class DatabaseService extends ChangeNotifier {
       db.topics,
     )..orderBy([(t) => drift.OrderingTerm.asc(t.sortOrder)])).get();
     return rows.map(_rowToTopic).toList();
+  }
+
+  Future<Topic?> defaultDiaryTopic() async {
+    return BackupMerge.currentDefault(await getAllTopics());
+  }
+
+  Future<bool> insertTopicIfAbsent(Topic topic) async {
+    final existing = await getAllTopics();
+    if (existing.any((t) => t.id == topic.id)) return false;
+    await upsertTopic(topic);
+    return true;
+  }
+
+  Future<bool> insertDiaryIfAbsent(DiaryEntry entry) async {
+    final existing = await getAllDiaryEntries();
+    if (BackupMerge.shouldSkipEntry(entry, existing)) return false;
+    await insertDiaryEntry(entry);
+    return true;
+  }
+
+  Future<ImportResult> mergeImportedData({
+    required List<Topic> topics,
+    required List<DiaryEntry> diaries,
+    List<bool>? topicIsDefault,
+    UserProfile? profile,
+  }) async {
+    var topicCount = 0;
+    var diaryCount = 0;
+    if (profile != null) {
+      await saveProfile(profile);
+    }
+    final existingTopics = await getAllTopics();
+    final remap = BackupMerge.topicIdRemap(
+      existing: existingTopics,
+      incoming: topics,
+      incomingIsDefault: topicIsDefault,
+    );
+    final existingIds = {for (final t in existingTopics) t.id};
+    for (final topic in topics) {
+      if (topic.type != TopicType.diary) continue;
+      final target = remap[topic.id] ?? topic.id;
+      if (existingIds.contains(target)) continue;
+      if (await insertTopicIfAbsent(topic)) {
+        existingIds.add(topic.id);
+        topicCount++;
+      }
+    }
+    final defaultId =
+        (await defaultDiaryTopic())?.id ??
+        (existingIds.isEmpty ? '' : existingIds.first);
+    final existingDiaries = await getAllDiaryEntries();
+    for (final raw in diaries) {
+      var topicId = remap[raw.topicId] ?? raw.topicId;
+      if (topicId.isEmpty || !existingIds.contains(topicId)) {
+        topicId = defaultId;
+      }
+      final entry = raw.copyWith(topicId: topicId);
+      if (BackupMerge.shouldSkipEntry(entry, existingDiaries)) continue;
+      if (await insertDiaryIfAbsent(entry)) {
+        existingDiaries.add(entry);
+        diaryCount++;
+      }
+    }
+    return ImportResult(topics: topicCount, diaries: diaryCount);
   }
 
   Future<void> upsertTopic(Topic topic) async {

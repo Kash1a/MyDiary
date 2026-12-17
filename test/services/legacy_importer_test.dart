@@ -122,10 +122,8 @@ void main() {
     expect(await db.db.select(db.db.memos).get(), isEmpty);
     expect(await db.db.select(db.db.contacts).get(), isEmpty);
     final topics = await db.getAllTopics();
-    expect(
-      topics.any((t) => t.id == 't-diary' && t.type == TopicType.diary),
-      isTrue,
-    );
+    expect(topics.where((t) => t.type == TopicType.diary).length, 1);
+    expect((await db.getDiaryEntry('d1'))!.topicId, topics.first.id);
   });
 
   test('legacy missing optional fields still imports', () async {
@@ -217,6 +215,236 @@ void main() {
       ..addFile(ArchiveFile('backup.json', emptyJson.length, emptyJson));
     expect((await withPhotos.importArchive(empty)).ok, isTrue);
     expect((await db.getDiaryEntry('d-empty'))!.blocks.single.content, 'hi');
+  });
+
+  test('legacy additive: default notebook remapped, custom kept', () async {
+    final local = (await db.getAllTopics()).first;
+    await db.insertDiaryEntry(
+      DiaryEntry(
+        id: 'local-new',
+        topicId: local.id,
+        createdAt: DateTime(2026, 6, 1),
+        updatedAt: DateTime(2026, 6, 1),
+        title: 'New',
+        mood: Mood.neutral,
+        weather: const Weather(
+          condition: WeatherCondition.sunny,
+          source: WeatherSource.manual,
+        ),
+        location: const Location(name: ''),
+        blocks: const [
+          DiaryBlock(position: 0, type: BlockType.text, content: 'device'),
+        ],
+      ),
+    );
+    await db.upsertTopic(
+      const Topic(
+        id: 'keep-me',
+        title: 'Custom',
+        subtitle: '',
+        color: '#000000',
+        type: TopicType.diary,
+        sortOrder: 2,
+      ),
+    );
+    await importer.importJson({
+      'header': LegacyImporter.headerMagic,
+      'backup_topic_list': [
+        {
+          'topic_id': 'legacy-default',
+          'topic_title': 'My Diary',
+          'topic_type': 1,
+          'diary_topic_entries_list': [
+            {
+              'diary_entries_id': 'legacy-old',
+              'diary_entries_title': 'Old',
+              'diary_entries_time': 1700000000000,
+              'diary_item_list': [
+                {'diary_item_type': 0, 'diary_item_content': 'legacy'},
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    final topics = await db.getAllTopics();
+    expect(topics.any((t) => t.id == 'keep-me'), isTrue);
+    expect(topics.any((t) => t.id == 'legacy-default'), isFalse);
+    expect((await db.getDiaryEntry('legacy-old'))!.topicId, local.id);
+    expect(await db.getDiaryEntry('local-new'), isNotNull);
+  });
+
+  test('legacy additive: same-name notebooks merge', () async {
+    await db.upsertTopic(
+      const Topic(
+        id: 'local-travel',
+        title: 'Du lịch',
+        subtitle: '',
+        color: '#4A90E2',
+        type: TopicType.diary,
+        sortOrder: 3,
+      ),
+    );
+    await db.insertDiaryEntry(
+      DiaryEntry(
+        id: 'entry-a',
+        topicId: 'local-travel',
+        createdAt: DateTime(2026, 2, 1),
+        updatedAt: DateTime(2026, 2, 1),
+        title: 'A',
+        mood: Mood.neutral,
+        weather: const Weather(
+          condition: WeatherCondition.sunny,
+          source: WeatherSource.manual,
+        ),
+        location: const Location(name: ''),
+        blocks: const [
+          DiaryBlock(position: 0, type: BlockType.text, content: 'A'),
+        ],
+      ),
+    );
+    await importer.importJson({
+      'header': LegacyImporter.headerMagic,
+      'backup_topic_list': [
+        {
+          'topic_id': 'legacy-travel',
+          'topic_title': 'du lịch',
+          'topic_type': 1,
+          'diary_topic_entries_list': [
+            {
+              'diary_entries_id': 'entry-b',
+              'diary_entries_title': 'B',
+              'diary_entries_time': 1710000000000,
+              'diary_item_list': [
+                {'diary_item_type': 0, 'diary_item_content': 'B'},
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(
+      (await db.getAllTopics()).where((t) => t.id == 'legacy-travel'),
+      isEmpty,
+    );
+    expect((await db.getDiaryEntry('entry-b'))!.topicId, 'local-travel');
+  });
+
+  test('legacy additive: same id keeps local content', () async {
+    final topic = (await db.getAllTopics()).first;
+    await db.insertDiaryEntry(
+      DiaryEntry(
+        id: 'shared-x',
+        topicId: topic.id,
+        createdAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 1, 1),
+        title: 'X',
+        mood: Mood.neutral,
+        weather: const Weather(
+          condition: WeatherCondition.sunny,
+          source: WeatherSource.manual,
+        ),
+        location: const Location(name: ''),
+        blocks: const [
+          DiaryBlock(position: 0, type: BlockType.text, content: 'new'),
+        ],
+      ),
+    );
+    await importer.importJson({
+      'header': LegacyImporter.headerMagic,
+      'backup_topic_list': [
+        {
+          'topic_id': topic.id,
+          'topic_title': topic.title,
+          'topic_type': 1,
+          'diary_topic_entries_list': [
+            {
+              'diary_entries_id': 'shared-x',
+              'diary_entries_title': 'X',
+              'diary_entries_time': DateTime(2026, 1, 1).millisecondsSinceEpoch,
+              'diary_item_list': [
+                {'diary_item_type': 0, 'diary_item_content': 'old'},
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect((await db.getDiaryEntry('shared-x'))!.blocks.single.content, 'new');
+    expect((await db.getAllDiaryEntries()).where((e) => e.id == 'shared-x').length, 1);
+  });
+
+  test('legacy additive: re-import is idempotent', () async {
+    final payload = {
+      'header': LegacyImporter.headerMagic,
+      'backup_topic_list': [
+        {
+          'topic_id': 'once-book',
+          'topic_title': 'Once',
+          'topic_type': 1,
+          'diary_topic_entries_list': [
+            {
+              'diary_entries_id': 'once-d',
+              'diary_entries_title': 'Once',
+              'diary_entries_time': 1720000000000,
+              'diary_item_list': [
+                {'diary_item_type': 0, 'diary_item_content': 'x'},
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    await importer.importJson(payload);
+    final t = (await db.getAllTopics()).length;
+    final d = (await db.getAllDiaryEntries()).length;
+    await importer.importJson(payload);
+    await importer.importJson(payload);
+    expect((await db.getAllTopics()).length, t);
+    expect((await db.getAllDiaryEntries()).length, d);
+  });
+
+  test('legacy zip keeps existing photos', () async {
+    final tmp = await Directory.systemTemp.createTemp('md_legacy_keep');
+    addTearDown(() async {
+      if (await tmp.exists()) await tmp.delete(recursive: true);
+    });
+    final existing = File('${tmp.path}/images/photo.jpg');
+    await existing.parent.create(recursive: true);
+    await existing.writeAsBytes([1, 2, 3]);
+    final withPhotos = LegacyImporter(
+      db: db,
+      storage: StorageService(documentsDir: tmp),
+    );
+    final json = utf8.encode(
+      jsonEncode({
+        'header': LegacyImporter.headerMagic,
+        'backup_topic_list': [
+          {
+            'topic_id': 't-photo2',
+            'topic_title': 'Pics',
+            'topic_type': 1,
+            'diary_topic_entries_list': [
+              {
+                'diary_entries_id': 'd-photo2',
+                'diary_item_list': [
+                  {
+                    'diary_item_type': 1,
+                    'diary_item_position': 0,
+                    'diary_item_content': 'images/photo.jpg',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    final archive = Archive()
+      ..addFile(ArchiveFile('backup.json', json.length, json))
+      ..addFile(ArchiveFile('images/photo.jpg', 3, [9, 9, 9]));
+    expect((await withPhotos.importArchive(archive)).ok, isTrue);
+    expect(await existing.readAsBytes(), [1, 2, 3]);
   });
 
   test('legacy does not overwrite profile', () async {

@@ -39,11 +39,16 @@ class LegacyImporter {
     return commitStagedImages(
       storage: storage,
       images: images,
-      run: (promote) => db.db.transaction(() async {
-        final result = await importJson(map, remapPhotos: images.keys.toSet());
-        await promote();
-        return result;
-      }),
+      run: (promote) async {
+        Future<ImportResult> go() async {
+          final result = await importJson(map, remapPhotos: images.keys.toSet());
+          await promote();
+          return result;
+        }
+
+        if (db.usesWebStore) return go();
+        return db.db.transaction(go);
+      },
     );
   }
 
@@ -104,9 +109,11 @@ class LegacyImporter {
     if (!isLegacy(map)) {
       return const ImportResult(ok: false, warnings: ['not_legacy']);
     }
-    return db.db.transaction(() async {
+    Future<ImportResult> run() async {
       final warnings = <String>[];
-      var topics = 0, diaries = 0;
+      final topics = <Topic>[];
+      final flags = <bool>[];
+      final diaries = <DiaryEntry>[];
       final list = map['backup_topic_list'] as List? ?? [];
       for (final raw in list) {
         final t = raw as Map<String, dynamic>;
@@ -114,17 +121,18 @@ class LegacyImporter {
         final type = _topicType((t['topic_type'] as num?)?.toInt() ?? 1);
         if (type != TopicType.diary) continue;
         final colorInt = (t['topic_color'] as num?)?.toInt() ?? 0xFF4A90E2;
-        await db.upsertTopic(
+        final title = (t['topic_title'] as String?) ?? '';
+        topics.add(
           Topic(
             id: topicId,
-            title: (t['topic_title'] as String?) ?? '',
+            title: title,
             subtitle: '',
             color: _hexColor(colorInt),
             type: type,
             sortOrder: (t['topic_order'] as num?)?.toInt() ?? 0,
           ),
         );
-        topics++;
+        flags.add(false);
         for (final e in (t['diary_topic_entries_list'] as List? ?? [])) {
           final d = e as Map<String, dynamic>;
           final id = (d['diary_entries_id'] as String?) ?? _uuid.v4();
@@ -150,7 +158,7 @@ class LegacyImporter {
               ),
             );
           }
-          await db.insertDiaryEntry(
+          diaries.add(
             DiaryEntry(
               id: id,
               topicId: topicId,
@@ -170,11 +178,22 @@ class LegacyImporter {
               blocks: blocks,
             ),
           );
-          diaries++;
         }
       }
-      return ImportResult(topics: topics, diaries: diaries, warnings: warnings);
-    });
+      final merged = await db.mergeImportedData(
+        topics: topics,
+        diaries: diaries,
+        topicIsDefault: flags,
+      );
+      return ImportResult(
+        topics: merged.topics,
+        diaries: merged.diaries,
+        warnings: warnings,
+      );
+    }
+
+    if (db.usesWebStore) return run();
+    return db.db.transaction(run);
   }
 
   static TopicType _topicType(int v) => switch (v) {
