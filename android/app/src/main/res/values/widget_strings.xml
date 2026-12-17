@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_zero_entries">0 diary entries</string>
+    <string name="widget_new_entry">+ New entry</string>
+    <plurals name="widget_entry_count"><item quantity="one">%d diary entry</item><item quantity="other">%d diary entries</item></plurals>
+</resources>
