@@ -94,6 +94,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Tiếp tục'));
           await tester.pumpAndSettle();
+          await tester.pump(const Duration(milliseconds: 700));
           expect(picker.fileName, endsWith('.zip'));
           expect(
             ZipDecoder().decodeBytes(picker.bytes!).files.map((f) => f.name),

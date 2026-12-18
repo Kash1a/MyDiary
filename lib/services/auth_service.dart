@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -105,6 +106,36 @@ class AuthService {
   int? _lockoutUntilEpochMs;
   int _biometricFails = 0;
   int? _pinLength;
+  final Set<_LockSuppressionToken> _lockSuppressionTokens = {};
+
+  int get lockSuppressionCount => _lockSuppressionTokens.length;
+  bool get isLockSuppressed => _lockSuppressionTokens.isNotEmpty;
+
+  Future<T> runWithLockSuppressed<T>(
+    Future<T> Function() action, {
+    Duration suppressionDelay = const Duration(milliseconds: 650),
+    Duration maxSuppressionDuration = const Duration(minutes: 5),
+  }) async {
+    final token = _LockSuppressionToken();
+    _lockSuppressionTokens.add(token);
+    token.expiry = Timer(maxSuppressionDuration, () {
+      _lockSuppressionTokens.remove(token);
+    });
+    try {
+      return await action();
+    } finally {
+      token.expiry?.cancel();
+      if (suppressionDelay == Duration.zero) {
+        _lockSuppressionTokens.remove(token);
+      } else {
+        unawaited(
+          Future<void>.delayed(suppressionDelay, () {
+            _lockSuppressionTokens.remove(token);
+          }),
+        );
+      }
+    }
+  }
 
   Future<void> init() async {
     _pinLength = int.tryParse(await _store.read(_lenKey) ?? '');
@@ -112,8 +143,11 @@ class AuthService {
         int.tryParse(await _store.read(_failsInRoundKey) ?? '') ??
         int.tryParse(await _store.read(_failKey) ?? '0') ??
         0;
-    _lockoutRound = int.tryParse(await _store.read(_lockoutRoundKey) ?? '0') ?? 0;
-    _lockoutUntilEpochMs = int.tryParse(await _store.read(_lockoutUntilKey) ?? '');
+    _lockoutRound =
+        int.tryParse(await _store.read(_lockoutRoundKey) ?? '0') ?? 0;
+    _lockoutUntilEpochMs = int.tryParse(
+      await _store.read(_lockoutUntilKey) ?? '',
+    );
   }
 
   int? get pinLength => _pinLength;
@@ -239,8 +273,7 @@ class AuthService {
       _failedAttemptsInRound = 0;
       _lockoutRound += 1;
       final seconds = lockoutSecondsForRound(_lockoutRound);
-      _lockoutUntilEpochMs =
-          _clock().millisecondsSinceEpoch + seconds * 1000;
+      _lockoutUntilEpochMs = _clock().millisecondsSinceEpoch + seconds * 1000;
     }
     await _persistLockout();
   }
@@ -353,4 +386,8 @@ class AuthService {
     }
     return diff == 0;
   }
+}
+
+class _LockSuppressionToken {
+  Timer? expiry;
 }

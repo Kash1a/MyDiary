@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/appearance_config.dart';
+import '../services/auth_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import 'appearance_background.dart';
@@ -18,10 +19,13 @@ class AppearanceSettings extends StatelessWidget {
     final theme = context.read<AppTheme>();
     final l10n = AppLocalizations.of(context);
     try {
-      final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        requestFullMetadata: false,
-      );
+      final image = await (context.read<AuthService?>() ?? AuthService())
+          .runWithLockSuppressed(
+            () => ImagePicker().pickImage(
+              source: ImageSource.gallery,
+              requestFullMetadata: false,
+            ),
+          );
       if (image == null) return;
       final path = await StorageService().saveImageBytes(
         await image.readAsBytes(),
@@ -132,9 +136,11 @@ class AppearanceSettings extends StatelessWidget {
             child: Wrap(
               spacing: 8,
               children: [
-                for (var index = 0;
-                    index < AppTheme.backgroundGradients.length;
-                    index++)
+                for (
+                  var index = 0;
+                  index < AppTheme.backgroundGradients.length;
+                  index++
+                )
                   Tooltip(
                     message: '${index + 1}',
                     child: IconButton.filledTonal(

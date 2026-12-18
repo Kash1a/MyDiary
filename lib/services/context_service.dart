@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/diary_entry.dart';
+import 'auth_service.dart';
 
 typedef GpsPosition = ({double lat, double lon});
 typedef GeocodeResult = ({String name, String? address});
@@ -47,12 +48,14 @@ class ContextService {
     this._positionProvider,
     this._lastKnownProvider,
     this._geocodeProvider,
+    this.auth,
   }) : _http = httpClient ?? http.Client();
 
   final http.Client _http;
   final PositionProvider? _positionProvider;
   final PositionProvider? _lastKnownProvider;
   final GeocodeProvider? _geocodeProvider;
+  final AuthService? auth;
 
   SharedPreferences? _prefs;
 
@@ -188,7 +191,12 @@ class ContextService {
     try {
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
+        final authService = auth;
+        permission = authService == null
+            ? await Geolocator.requestPermission()
+            : await authService.runWithLockSuppressed(
+                Geolocator.requestPermission,
+              );
       }
       if (permission == LocationPermission.denied) {
         return (pos: null, status: LocationFetchStatus.denied);
@@ -202,8 +210,7 @@ class ContextService {
       }
       final p = await Geolocator.getCurrentPosition(
         locationSettings: LocationSettings(
-          accuracy:
-              !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          accuracy: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
               ? LocationAccuracy.low
               : LocationAccuracy.medium,
           timeLimit: gpsTimeout,
@@ -308,7 +315,9 @@ class ContextService {
           .join(', ');
       final display = (json['display_name'] as String?) ?? '';
       return (
-        name: name.isNotEmpty ? name : (display.isNotEmpty ? display : fallback),
+        name: name.isNotEmpty
+            ? name
+            : (display.isNotEmpty ? display : fallback),
         address: detailedAddress && display.isNotEmpty ? display : null,
       );
     } catch (_) {

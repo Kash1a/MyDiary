@@ -62,6 +62,8 @@ void main() {
     auth.pinSet = true;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
+    expect(find.byType(LockScreen), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     await tester.pump();
     expect(find.byType(LockScreen), findsOneWidget);
     expect(

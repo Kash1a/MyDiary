@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../models/diary_block.dart';
 import '../models/diary_entry.dart';
 import '../models/topic.dart';
+import '../services/auth_service.dart';
 import '../services/context_service.dart';
 import '../services/database_service.dart';
 import '../services/draft_service.dart';
@@ -110,9 +111,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
   bool _hasMeaningfulNewContent() {
     return _titleCtrl.text.trim().isNotEmpty ||
         _blocks.any(
-          (b) =>
-              b.type == BlockType.photo ||
-              b.content.trim().isNotEmpty,
+          (b) => b.type == BlockType.photo || b.content.trim().isNotEmpty,
         ) ||
         _currentTags().isNotEmpty ||
         _mood != null ||
@@ -151,9 +150,8 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
         _didCommitOrDiscard = true;
         _preserveCommittedDraft = true;
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.saveDraftSaved)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.saveDraftSaved)));
         if (widget.embedded) {
           _closing = false;
           return;
@@ -261,10 +259,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
 
   Future<void> _dismissSheetAnimated() async {
     final height = MediaQuery.sizeOf(context).height;
-    await _animateDragTo(
-      height,
-      duration: const Duration(milliseconds: 190),
-    );
+    await _animateDragTo(height, duration: const Duration(milliseconds: 190));
     if (!mounted) return;
     _saveTimer?.cancel();
     _saveTimer = null;
@@ -503,7 +498,10 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     ],
   };
 
-  Future<void> _writeDraft(String topicId, Map<String, dynamic>? payload) async {
+  Future<void> _writeDraft(
+    String topicId,
+    Map<String, dynamic>? payload,
+  ) async {
     if (widget.entry != null) return;
     await _draft.init();
     if (_didCommitOrDiscard) {
@@ -586,7 +584,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context).storageQuotaError)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context).storageQuotaError),
+          ),
         );
       }
       return;
@@ -634,12 +634,15 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     try {
       final picker = widget.picker ?? ImagePicker();
       final storage = widget.storage ?? StorageService();
-      final file = await picker.pickImage(
-        source: ImageSource.gallery,
-        requestFullMetadata: false,
-        maxWidth: 1280,
-        maxHeight: 1280,
-        imageQuality: 75,
+      final auth = context.read<AuthService?>() ?? AuthService();
+      final file = await auth.runWithLockSuppressed(
+        () => picker.pickImage(
+          source: ImageSource.gallery,
+          requestFullMetadata: false,
+          maxWidth: 1280,
+          maxHeight: 1280,
+          imageQuality: 75,
+        ),
       );
       if (file == null) return null;
       return await storage.saveImageBytes(
@@ -649,7 +652,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     } on StorageQuotaException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context).storageQuotaError)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context).storageQuotaError),
+          ),
         );
       }
       return null;
@@ -681,9 +686,8 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     final lat = _location.latitude;
     final lon = _location.longitude;
     if (lat == null || lon == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.gpsUnavailable)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.gpsUnavailable)));
       return;
     }
     setState(() => _gpsBusy = true);
@@ -694,15 +698,13 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
         setState(() => _weather = weather);
         _scheduleAutoSave();
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.weatherFetchFailed)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.weatherFetchFailed)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.weatherFetchFailed)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.weatherFetchFailed)));
       }
     } finally {
       if (mounted) setState(() => _gpsBusy = false);
@@ -739,22 +741,21 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
             setState(() => _weather = weather);
             _scheduleAutoSave();
           } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.weatherFetchFailed)),
-            );
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(l10n.weatherFetchFailed)));
           }
         }
       } else {
         final msg = _gpsMessage(l10n, result.status);
         setState(() => _gpsStatus = msg);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (_) {
       if (mounted) {
         setState(() => _gpsStatus = l10n.gpsUnavailable);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.gpsUnavailable)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.gpsUnavailable)));
       }
     } finally {
       if (mounted) setState(() => _gpsBusy = false);
@@ -929,277 +930,288 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
       onVerticalDragEnd: _onSheetDragEnd,
       onVerticalDragCancel: _onSheetDragCancel,
       child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTheme.diaryHeaderHorizontalPadding,
-        vertical: 8,
-      ),
-      child: Row(
-        children: [
-          LiquidGlassIconButton(
-            icon: Icons.close,
-            tooltip: l10n.closeLabel,
-            onPressed: _handleClose,
-          ),
-          Expanded(
-            child: Column(
-              children: [
-                Text(
-                  widget.entry == null ? l10n.newMemory : l10n.editDiary,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: AppTheme.fontFamily,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                InkWell(
-                  onTap: _pickDateTime,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              DateFormatters.fullDateTime(context, _dateTime),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ),
-                          const Icon(
-                            Icons.keyboard_arrow_down,
-                            size: 16,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.diaryHeaderHorizontalPadding,
+          vertical: 8,
+        ),
+        child: Row(
+          children: [
+            LiquidGlassIconButton(
+              icon: Icons.close,
+              tooltip: l10n.closeLabel,
+              onPressed: _handleClose,
             ),
-          ),
-          IconButton(
-            tooltip: l10n.saveLabel,
-            onPressed: _isSaving ? null : _save,
-            style: IconButton.styleFrom(
-              backgroundColor: theme.accent,
-              foregroundColor: theme.onAccent,
-              minimumSize: const Size(48, 48),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            icon: const Icon(Icons.check),
-          ),
-        ],
-      ),
-      ),
-    );
-
-    final body = PaperEditorSurface(
-      child: LayoutBuilder(
-        builder: (context, constraints) => NotificationListener<ScrollNotification>(
-          onNotification: _onEditorScroll,
-          child: SingleChildScrollView(
-          controller: _scrollController,
-          padding: const EdgeInsets.only(bottom: 96),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - 96).clamp(0, double.infinity),
-            ),
-            child: IntrinsicHeight(
+            Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppTheme.diaryContentHorizontalPadding,
-                      0,
-                      AppTheme.diaryContentHorizontalPadding,
-                      8,
-                    ),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (_location.name.trim().isNotEmpty)
-                          _chip(
-                            icon: Icons.place_outlined,
-                            label: _location.name,
-                            accent: theme.accent,
-                            onTap: () =>
-                                _openToolSheet((_) => _moodWeatherBar(context)),
-                          ),
-                        if (_weather != null)
-                          _chip(
-                            icon: weatherConditionIcon(_weather!.condition),
-                            label: weatherConditionLabel(
-                              l10n,
-                              _weather!.condition,
-                            ),
-                            accent: theme.accent,
-                            onTap: () =>
-                                _openToolSheet((_) => _moodWeatherBar(context)),
-                            onDeleted: () {
-                              setState(() => _weather = null);
-                              _scheduleAutoSave();
-                            },
-                          ),
-                        if (_mood != null &&
-                            (_mood != Mood.custom ||
-                                _customMoodLabel.trim().isNotEmpty))
-                          _chip(
-                            icon: _moodChipIcon(),
-                            label: _moodChipLabel(l10n),
-                            accent: theme.accent,
-                            onTap: () =>
-                                _openToolSheet((_) => _moodWeatherBar(context)),
-                          ),
-                      ],
+                  Text(
+                    widget.entry == null ? l10n.newMemory : l10n.editDiary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Material(
-                    color: glass.sheetBackground,
+                  InkWell(
+                    onTap: _pickDateTime,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppTheme.diaryContentHorizontalPadding,
-                        12,
-                        AppTheme.diaryContentHorizontalPadding,
-                        16,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Center(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                DateFormatters.fullDateTime(context, _dateTime),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: AppTheme.fontFamily,
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.keyboard_arrow_down,
+                              size: 16,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ],
+                        ),
                       ),
-                      child: Column(
-                        children: [
-                          TextField(
-                            controller: _titleCtrl,
-                            textAlign: TextAlign.start,
-                            onChanged: (_) => _scheduleAutoSave(),
-                            style: const TextStyle(
-                              fontFamily: AppTheme.fontFamily,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: l10n.titleHint,
-                              hintStyle: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                              border: InputBorder.none,
-                            ),
-                          ),
-                          DiaryBlockEditor(
-                            bodyFocusNode: _bodyFocusNode,
-                            blocks: _blocks,
-                            onBlocksChanged: (newBlocks) {
-                              setState(
-                                () => _blocks
-                                  ..clear()
-                                  ..addAll(newBlocks),
-                              );
-                              _scheduleAutoSave();
-                            },
-                          ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final tag in _tags)
-                                  InputChip(
-                                    label: Text('#$tag'),
-                                    onDeleted: () {
-                                      setState(() => _tags.remove(tag));
-                                      _scheduleAutoSave();
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-                          TextField(
-                            key: const Key('tags_input'),
-                            controller: _tagsCtrl,
-                            textInputAction: TextInputAction.done,
-                            onChanged: (_) {
-                              _scheduleAutoSave();
-                              setState(() {});
-                            },
-                            onSubmitted: (raw) {
-                              final extra = parseTagInput(raw);
-                              if (extra.isEmpty) return;
-                              setState(() {
-                                _tags = {..._tags, ...extra}.toList();
-                                _tagsCtrl.clear();
-                              });
-                              _scheduleAutoSave();
-                            },
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontFamily,
-                              fontSize: AppTheme.inputFontSize(14),
-                            ),
-                            decoration: InputDecoration(
-                              hintText: l10n.tagsLabel,
-                              hintStyle: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                              border: InputBorder.none,
-                            ),
-                          ),
-                          if (widget.entry == null && _hasDraft)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton(
-                                key: const Key('discard_draft'),
-                                onPressed: _discardDraft,
-                                child: Text(l10n.discardDraft),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      key: const Key('body_focus_area'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        if (!_blocks.any(
-                          (block) => block.type == BlockType.text,
-                        )) {
-                          setState(
-                            () => _blocks.add(
-                              DiaryBlock(
-                                position: _blocks.length,
-                                type: BlockType.text,
-                                content: '',
-                              ),
-                            ),
-                          );
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) _bodyFocusNode.requestFocus();
-                          });
-                        } else {
-                          _bodyFocusNode.requestFocus();
-                        }
-                      },
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-          ),
+            IconButton(
+              tooltip: l10n.saveLabel,
+              onPressed: _isSaving ? null : _save,
+              style: IconButton.styleFrom(
+                backgroundColor: theme.accent,
+                foregroundColor: theme.onAccent,
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.check),
+            ),
+          ],
         ),
+      ),
+    );
+
+    final body = PaperEditorSurface(
+      child: LayoutBuilder(
+        builder: (context, constraints) =>
+            NotificationListener<ScrollNotification>(
+              onNotification: _onEditorScroll,
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: const EdgeInsets.only(bottom: 96),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 96).clamp(
+                      0,
+                      double.infinity,
+                    ),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppTheme.diaryContentHorizontalPadding,
+                            0,
+                            AppTheme.diaryContentHorizontalPadding,
+                            8,
+                          ),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              if (_location.name.trim().isNotEmpty)
+                                _chip(
+                                  icon: Icons.place_outlined,
+                                  label: _location.name,
+                                  accent: theme.accent,
+                                  onTap: () => _openToolSheet(
+                                    (_) => _moodWeatherBar(context),
+                                  ),
+                                ),
+                              if (_weather != null)
+                                _chip(
+                                  icon: weatherConditionIcon(
+                                    _weather!.condition,
+                                  ),
+                                  label: weatherConditionLabel(
+                                    l10n,
+                                    _weather!.condition,
+                                  ),
+                                  accent: theme.accent,
+                                  onTap: () => _openToolSheet(
+                                    (_) => _moodWeatherBar(context),
+                                  ),
+                                  onDeleted: () {
+                                    setState(() => _weather = null);
+                                    _scheduleAutoSave();
+                                  },
+                                ),
+                              if (_mood != null &&
+                                  (_mood != Mood.custom ||
+                                      _customMoodLabel.trim().isNotEmpty))
+                                _chip(
+                                  icon: _moodChipIcon(),
+                                  label: _moodChipLabel(l10n),
+                                  accent: theme.accent,
+                                  onTap: () => _openToolSheet(
+                                    (_) => _moodWeatherBar(context),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Material(
+                          color: glass.sheetBackground,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppTheme.diaryContentHorizontalPadding,
+                              12,
+                              AppTheme.diaryContentHorizontalPadding,
+                              16,
+                            ),
+                            child: Column(
+                              children: [
+                                TextField(
+                                  controller: _titleCtrl,
+                                  textAlign: TextAlign.start,
+                                  onChanged: (_) => _scheduleAutoSave(),
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontFamily,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: l10n.titleHint,
+                                    hintStyle: TextStyle(
+                                      fontFamily: AppTheme.fontFamily,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                                DiaryBlockEditor(
+                                  bodyFocusNode: _bodyFocusNode,
+                                  blocks: _blocks,
+                                  onBlocksChanged: (newBlocks) {
+                                    setState(
+                                      () => _blocks
+                                        ..clear()
+                                        ..addAll(newBlocks),
+                                    );
+                                    _scheduleAutoSave();
+                                  },
+                                ),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final tag in _tags)
+                                        InputChip(
+                                          label: Text('#$tag'),
+                                          onDeleted: () {
+                                            setState(() => _tags.remove(tag));
+                                            _scheduleAutoSave();
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                TextField(
+                                  key: const Key('tags_input'),
+                                  controller: _tagsCtrl,
+                                  textInputAction: TextInputAction.done,
+                                  onChanged: (_) {
+                                    _scheduleAutoSave();
+                                    setState(() {});
+                                  },
+                                  onSubmitted: (raw) {
+                                    final extra = parseTagInput(raw);
+                                    if (extra.isEmpty) return;
+                                    setState(() {
+                                      _tags = {..._tags, ...extra}.toList();
+                                      _tagsCtrl.clear();
+                                    });
+                                    _scheduleAutoSave();
+                                  },
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontFamily,
+                                    fontSize: AppTheme.inputFontSize(14),
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: l10n.tagsLabel,
+                                    hintStyle: TextStyle(
+                                      fontFamily: AppTheme.fontFamily,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                                if (widget.entry == null && _hasDraft)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton(
+                                      key: const Key('discard_draft'),
+                                      onPressed: _discardDraft,
+                                      child: Text(l10n.discardDraft),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            key: const Key('body_focus_area'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (!_blocks.any(
+                                (block) => block.type == BlockType.text,
+                              )) {
+                                setState(
+                                  () => _blocks.add(
+                                    DiaryBlock(
+                                      position: _blocks.length,
+                                      type: BlockType.text,
+                                      content: '',
+                                    ),
+                                  ),
+                                );
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
+                                  if (mounted) _bodyFocusNode.requestFocus();
+                                });
+                              } else {
+                                _bodyFocusNode.requestFocus();
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
       ),
     );
 

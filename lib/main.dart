@@ -35,10 +35,10 @@ Future<void> main() async {
   final oobeDone = sp.getBool('oobe_complete') ?? false;
   final theme = AppTheme();
   await theme.loadFromPrefs();
-  final ctx = ContextService();
-  await ctx.init();
   final auth = AuthService();
   await auth.init();
+  final ctx = ContextService(auth: auth);
+  await ctx.init();
   runApp(
     MyApp(
       db: db,
@@ -105,13 +105,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      if (_locked) return;
-      FocusManager.instance.primaryFocus?.unfocus();
-      setState(() => _checkingLock = true);
-      _checkLock();
+    if (state != AppLifecycleState.paused &&
+        state != AppLifecycleState.hidden) {
+      return;
     }
+    if (_auth.isLockSuppressed || _locked) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _checkingLock = true);
+    _checkLock();
   }
 
   @override
@@ -142,79 +143,81 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             '#${(themeColor.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
           );
           return MaterialApp(
-          title: 'My Diary',
-          debugShowCheckedModeBanner: false,
-          scrollBehavior: const AppScrollBehavior(),
-          themeAnimationDuration:
-              (appTheme.reduceMotion ||
-                  (MediaQuery.maybeOf(context)?.disableAnimations ??
-                      WidgetsBinding
-                          .instance
-                          .platformDispatcher
-                          .accessibilityFeatures
-                          .disableAnimations))
-              ? Duration.zero
-              : const Duration(milliseconds: 200),
-          themeAnimationCurve: Curves.easeOutCubic,
-          theme: appTheme.lightTheme,
-          darkTheme: appTheme.darkTheme,
-          themeMode: appTheme.mode,
-          locale: appTheme.locale,
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          builder: (context, child) {
-            return MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                disableAnimations:
-                    appTheme.reduceMotion ||
-                    MediaQuery.disableAnimationsOf(context),
-              ),
-              child: WebAppFrame(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ExcludeFocus(
-                      excluding: _checkingLock || _locked,
-                      child: ExcludeSemantics(
+            title: 'My Diary',
+            debugShowCheckedModeBanner: false,
+            scrollBehavior: const AppScrollBehavior(),
+            themeAnimationDuration:
+                (appTheme.reduceMotion ||
+                    (MediaQuery.maybeOf(context)?.disableAnimations ??
+                        WidgetsBinding
+                            .instance
+                            .platformDispatcher
+                            .accessibilityFeatures
+                            .disableAnimations))
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            themeAnimationCurve: Curves.easeOutCubic,
+            theme: appTheme.lightTheme,
+            darkTheme: appTheme.darkTheme,
+            themeMode: appTheme.mode,
+            locale: appTheme.locale,
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            builder: (context, child) {
+              return MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations:
+                      appTheme.reduceMotion ||
+                      MediaQuery.disableAnimationsOf(context),
+                ),
+                child: WebAppFrame(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ExcludeFocus(
                         excluding: _checkingLock || _locked,
-                        child: Column(
-                          children: [
-                            const PWAInstallBanner(),
-                            const IosHomeBanner(),
-                            const OfflineIndicator(),
-                            Expanded(child: child ?? const SizedBox.shrink()),
-                          ],
+                        child: ExcludeSemantics(
+                          excluding: _checkingLock || _locked,
+                          child: Column(
+                            children: [
+                              const PWAInstallBanner(),
+                              const IosHomeBanner(),
+                              const OfflineIndicator(),
+                              Expanded(child: child ?? const SizedBox.shrink()),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    if (_checkingLock)
-                      const ColoredBox(
-                        key: Key('lock_checking'),
-                        color: Colors.black,
-                      )
-                    else if (_locked)
-                      LockScreen(
-                        onUnlocked: () => setState(() => _locked = false),
-                      ),
-                  ],
+                      if (_checkingLock)
+                        const ColoredBox(
+                          key: Key('lock_checking'),
+                          color: Colors.black,
+                        )
+                      else if (_locked)
+                        LockScreen(
+                          onUnlocked: () => setState(() => _locked = false),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-          home: widget.oobeComplete
-              ? DiaryHomeScreen(
-                  openNewEntry:
-                      DiaryWidgetService.isNewEntryDeepLink(widget.launchUri) ||
-                      (kIsWeb &&
-                          pwaShortcut(Uri.parse(widget.launchUri ?? '')) ==
-                              PwaShortcut.newEntry),
-                  openSearch:
-                      kIsWeb &&
-                      pwaShortcut(Uri.parse(widget.launchUri ?? '')) ==
-                          PwaShortcut.search,
-                )
-              : const OobeScreen(),
-        );
+              );
+            },
+            home: widget.oobeComplete
+                ? DiaryHomeScreen(
+                    openNewEntry:
+                        DiaryWidgetService.isNewEntryDeepLink(
+                          widget.launchUri,
+                        ) ||
+                        (kIsWeb &&
+                            pwaShortcut(Uri.parse(widget.launchUri ?? '')) ==
+                                PwaShortcut.newEntry),
+                    openSearch:
+                        kIsWeb &&
+                        pwaShortcut(Uri.parse(widget.launchUri ?? '')) ==
+                            PwaShortcut.search,
+                  )
+                : const OobeScreen(),
+          );
         },
       ),
     );

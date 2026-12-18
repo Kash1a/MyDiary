@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 
 import '../platform/web_download.dart';
+import 'auth_service.dart';
 import '../platform/web_share.dart';
 
 class PickedBackupFile {
@@ -14,16 +15,19 @@ class PickedBackupFile {
 
 /// Web-safe pick (file input) and save (share API, else blob download).
 class WebFileService {
-  WebFileService({this.picker, this.saver});
+  WebFileService({this.picker, this.saver, this.auth});
 
   final Future<PickedBackupFile?> Function()? picker;
+  final AuthService? auth;
   final Future<void> Function(Uint8List bytes, String suggestedName)? saver;
 
   Future<PickedBackupFile?> pickImportFile() async {
     if (picker != null) return picker!();
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['zip'],
+    final file = await (auth ?? AuthService()).runWithLockSuppressed(
+      () => FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+      ),
     );
     if (file == null) return null;
     return PickedBackupFile(name: file.name, bytes: await file.readAsBytes());
@@ -34,8 +38,10 @@ class WebFileService {
       await saver!(bytes, suggestedName);
       return;
     }
-    final shared = await shareBackupFile(bytes, suggestedName);
-    if (shared) return;
-    await downloadBytes(bytes, suggestedName);
+    await (auth ?? AuthService()).runWithLockSuppressed(() async {
+      final shared = await shareBackupFile(bytes, suggestedName);
+      if (shared) return;
+      await downloadBytes(bytes, suggestedName);
+    });
   }
 }

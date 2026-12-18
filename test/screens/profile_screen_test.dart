@@ -86,6 +86,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 150));
       });
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 700));
       await tester.ensureVisible(find.byKey(const Key('banner_camera')));
       await tester.runAsync(() async {
         tester.widget<BannerPicker>(find.byType(BannerPicker)).onCamera!();

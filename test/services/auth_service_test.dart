@@ -19,6 +19,37 @@ void main() {
     await auth.init();
   });
 
+  test('suppresses lifecycle locking with reference counting and releases on error', () async {
+    expect(auth.isLockSuppressed, isFalse);
+    final action = auth.runWithLockSuppressed(
+      () async {
+        expect(auth.isLockSuppressed, isTrue);
+        final nested = auth.runWithLockSuppressed(() async {
+          expect(auth.lockSuppressionCount, 2);
+          return 'nested';
+        }, suppressionDelay: Duration.zero);
+        expect(await nested, 'nested');
+        expect(auth.lockSuppressionCount, 1);
+        throw StateError('picker failed');
+      },
+      suppressionDelay: Duration.zero,
+      maxSuppressionDuration: const Duration(minutes: 5),
+    );
+
+    await expectLater(action, throwsStateError);
+    expect(auth.lockSuppressionCount, 0);
+    expect(auth.isLockSuppressed, isFalse);
+  });
+
+  test('suppression releases after cancellation and null results', () async {
+    final result = await auth.runWithLockSuppressed(
+      () async => null,
+      suppressionDelay: Duration.zero,
+    );
+    expect(result, isNull);
+    expect(auth.lockSuppressionCount, 0);
+  });
+
   test('rejects PIN outside 4-6 digits', () async {
     expect(await auth.setPin('123'), isFalse);
     expect(await auth.setPin('1234567'), isFalse);
@@ -94,32 +125,34 @@ void main() {
     expect(AuthService.lockoutSecondsForRound(9), 300);
   });
 
-  test('device credential recovery clears PIN and lockout, keeps store data',
-      () async {
-    await store.write('diary_keep', 'entry');
-    await auth.setPin('1111');
-    for (var i = 0; i < 5; i++) {
-      await auth.verifyPin('0000');
-    }
-    expect(auth.isLocked, isTrue);
+  test(
+    'device credential recovery clears PIN and lockout, keeps store data',
+    () async {
+      await store.write('diary_keep', 'entry');
+      await auth.setPin('1111');
+      for (var i = 0; i < 5; i++) {
+        await auth.verifyPin('0000');
+      }
+      expect(auth.isLocked, isTrue);
 
-    auth = AuthService(
-      store: store,
-      pbkdf2Iterations: 1000,
-      clock: () => now,
-      deviceSupportedFn: () async => true,
-      deviceCredentialFn: () async => true,
-    );
-    await auth.init();
-    expect(await auth.recoverForgottenPin(), isTrue);
-    expect(auth.lastDeviceAuthBiometricOnly, isFalse);
-    expect(await auth.isPinSet(), isFalse);
-    expect(auth.failedAttemptsInRound, 0);
-    expect(auth.lockoutRound, 0);
-    expect(auth.lockoutUntilEpochMs, isNull);
-    expect(auth.isLocked, isFalse);
-    expect(await store.read('diary_keep'), 'entry');
-  });
+      auth = AuthService(
+        store: store,
+        pbkdf2Iterations: 1000,
+        clock: () => now,
+        deviceSupportedFn: () async => true,
+        deviceCredentialFn: () async => true,
+      );
+      await auth.init();
+      expect(await auth.recoverForgottenPin(), isTrue);
+      expect(auth.lastDeviceAuthBiometricOnly, isFalse);
+      expect(await auth.isPinSet(), isFalse);
+      expect(auth.failedAttemptsInRound, 0);
+      expect(auth.lockoutRound, 0);
+      expect(auth.lockoutUntilEpochMs, isNull);
+      expect(auth.isLocked, isFalse);
+      expect(await store.read('diary_keep'), 'entry');
+    },
+  );
 
   test('recoverForgottenPin fails safely when device has no lock', () async {
     await auth.setPin('1111');

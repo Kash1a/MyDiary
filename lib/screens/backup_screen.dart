@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../services/auth_service.dart';
 import '../services/backup_service.dart';
 import '../services/database_service.dart';
 import '../services/web_file_service.dart';
@@ -27,6 +28,7 @@ class _BackupScreenState extends State<BackupScreen> {
       widget.service ?? BackupService(db: context.read<DatabaseService>());
 
   Future<void> _export() async {
+    final auth = context.read<AuthService?>() ?? AuthService();
     final svc = _svc();
     final entries = await context.read<DatabaseService>().getAllDiaryEntries();
     if (_password.text.isEmpty && mounted) {
@@ -56,7 +58,9 @@ class _BackupScreenState extends State<BackupScreen> {
     final password = _password.text.isEmpty ? null : _password.text;
     if (kIsWeb) {
       final bytes = await svc.exportBytes(password: password);
-      await WebFileService().saveExportFile(bytes, 'MyDiaryBackup.zip');
+      await auth.runWithLockSuppressed(
+        () => WebFileService().saveExportFile(bytes, 'MyDiaryBackup.zip'),
+      );
       if (!mounted) return;
       setState(() => _status = 'Đã xuất');
       return;
@@ -64,10 +68,13 @@ class _BackupScreenState extends State<BackupScreen> {
     if (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.android) {
       final bytes = await svc.exportBytes(password: password);
-      final saved = await FilePicker.saveFile(
-        fileName: 'MyDiaryBackup_${DateTime.now().millisecondsSinceEpoch}.zip',
-        bytes: bytes,
-        mimeType: 'application/zip',
+      final saved = await auth.runWithLockSuppressed(
+        () => FilePicker.saveFile(
+          fileName:
+              'MyDiaryBackup_${DateTime.now().millisecondsSinceEpoch}.zip',
+          bytes: bytes,
+          mimeType: 'application/zip',
+        ),
       );
       if (!mounted || saved == null) return;
       setState(() => _status = 'Đã xuất');
@@ -109,11 +116,15 @@ class _BackupScreenState extends State<BackupScreen> {
       final svc = _svc();
       final Uint8List bytes;
       if (kIsWeb) {
-        final picked = await WebFileService().pickImportFile();
+        final picked = await (context.read<AuthService?>() ?? AuthService())
+            .runWithLockSuppressed(() => WebFileService().pickImportFile());
         if (picked == null) return;
         bytes = picked.bytes;
       } else {
-        final picked = await FilePicker.pickFile(type: FileType.any);
+        final picked = await (context.read<AuthService?>() ?? AuthService())
+            .runWithLockSuppressed(
+              () => FilePicker.pickFile(type: FileType.any),
+            );
         if (picked == null) return;
         bytes = await picked.readAsBytes();
       }
