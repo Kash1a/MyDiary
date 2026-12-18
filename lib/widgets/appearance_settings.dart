@@ -9,6 +9,7 @@ import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import 'appearance_background.dart';
 import 'custom_gradient_picker.dart';
+import 'web_app_frame.dart';
 
 class AppearanceSettings extends StatelessWidget {
   const AppearanceSettings({super.key});
@@ -155,6 +156,9 @@ class AppearanceSettings extends StatelessWidget {
                       context: context,
                       isScrollControlled: true,
                       showDragHandle: true,
+                      constraints: const BoxConstraints(
+                        maxWidth: WebAppFrame.maxWidth,
+                      ),
                       builder: (ctx) => SafeArea(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),

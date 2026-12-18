@@ -1,18 +1,6 @@
-import 'web_storage_impl.dart'
-    if (dart.library.js_interop) 'web_storage_impl_web.dart';
+import '../platform/browser_storage_factory.dart';
 
-class StorageEstimate {
-  const StorageEstimate({required this.usage, required this.quota});
-
-  final int usage;
-  final int quota;
-}
-
-abstract class BrowserStorage {
-  Future<bool> persist();
-  Future<bool> persisted();
-  Future<StorageEstimate> estimate();
-}
+export '../platform/browser_storage.dart';
 
 /// Requests persistent storage on web (`navigator.storage.persist()`).
 class WebStorageService {

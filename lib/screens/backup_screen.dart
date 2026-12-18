@@ -164,6 +164,7 @@ class _BackupScreenState extends State<BackupScreen> {
               key: const Key('backup_password'),
               controller: _password,
               obscureText: true,
+              style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
               decoration: const InputDecoration(
                 labelText: 'Mật khẩu (tùy chọn)',
               ),

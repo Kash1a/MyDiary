@@ -1,4 +1,4 @@
-import 'web_storage_service.dart';
+import 'browser_storage.dart';
 
 class _StubBrowserStorage implements BrowserStorage {
   @override
@@ -12,4 +12,4 @@ class _StubBrowserStorage implements BrowserStorage {
       const StorageEstimate(usage: 0, quota: 0);
 }
 
-BrowserStorage createBrowserStorage() => _StubBrowserStorage();
+BrowserStorage createBrowserStorageImpl() => _StubBrowserStorage();

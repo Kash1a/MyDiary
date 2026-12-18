@@ -209,5 +209,6 @@
     }
   },
   "resetAppConfirmWord": "RESET",
-  "deviceUnlockReason": "Confirm with your device lock to reset the app PIN"
+  "deviceUnlockReason": "Confirm with your device lock to reset the app PIN",
+  "iosAddToHomeHint": "Share → Add to Home Screen to install My Diary"
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -16,10 +17,12 @@ class LockScreen extends StatefulWidget {
     super.key,
     required this.onUnlocked,
     this.onFactoryReset,
+    this.showForgotPin,
   });
 
   final VoidCallback onUnlocked;
   final Future<void> Function()? onFactoryReset;
+  final bool? showForgotPin;
 
   @override
   State<LockScreen> createState() => _LockScreenState();
@@ -247,7 +250,7 @@ class _LockScreenState extends State<LockScreen> {
                 onPressed: (_passkeyBusy || locked) ? null : _passkey,
                 child: Text(l10n.passkeyLabel),
               ),
-            if (auth.lockoutRound >= 3)
+            if (widget.showForgotPin ?? (kIsWeb || auth.lockoutRound >= 3))
               TextButton(
                 key: const Key('forgot_pin'),
                 onPressed: _forgotPin,
@@ -305,6 +308,7 @@ class _NoDeviceLockDialogState extends State<_NoDeviceLockDialog> {
           TextField(
             key: const Key('reset_app_confirm'),
             controller: _controller,
+            style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
             decoration: InputDecoration(
               hintText: l10n.resetAppConfirmHint(word),
             ),

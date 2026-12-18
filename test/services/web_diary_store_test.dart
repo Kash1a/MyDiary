@@ -1,11 +1,59 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_diary/models/diary_block.dart';
 import 'package:my_diary/models/diary_entry.dart';
 import 'package:my_diary/models/topic.dart';
 import 'package:my_diary/models/user_profile.dart';
+import 'package:my_diary/platform/idb_kv.dart';
+import 'package:my_diary/services/backup_service.dart';
 import 'package:my_diary/services/database_service.dart';
+import 'package:my_diary/services/storage_service.dart';
 import 'package:my_diary/services/web_diary_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _DelayedIdbKv implements IdbKv {
+  final MemoryIdbKv inner = MemoryIdbKv();
+  bool completed = false;
+
+  @override
+  Future<String?> getString(String key) => inner.getString(key);
+
+  @override
+  Future<void> setString(String key, String value) async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await inner.setString(key, value);
+    completed = true;
+  }
+
+  @override
+  Future<void> remove(String key) => inner.remove(key);
+
+  @override
+  Future<List<String>> keys({String prefix = ''}) => inner.keys(prefix: prefix);
+}
+
+class MemoryIdbKv implements IdbKv {
+  final Map<String, String> data;
+
+  MemoryIdbKv([Map<String, String>? data]) : data = data ?? {};
+
+  @override
+  Future<String?> getString(String key) async => data[key];
+
+  @override
+  Future<void> setString(String key, String value) async => data[key] = value;
+
+  @override
+  Future<void> remove(String key) async => data.remove(key);
+
+  @override
+  Future<List<String>> keys({String prefix = ''}) async =>
+      data.keys.where((k) => k.startsWith(prefix)).toList();
+}
 
 DiaryEntry _entry({
   required String id,
@@ -89,6 +137,34 @@ void main() {
     expect(await reloaded.getDiaryEntry('e1'), isNull);
     await reloaded.deleteDiaryTopic(topic.id);
     expect(await reloaded.getAllTopics(), isEmpty);
+  });
+
+  test('web store cache and watch include blocks before IDB finishes', () async {
+    final delayed = _DelayedIdbKv();
+    final store = WebDiaryStore(kv: delayed);
+    await store.load();
+    delayed.completed = false;
+    final topicId = store.topics.first.id;
+    final seen = Completer<List<DiaryEntry>>();
+    final sub = store.watchDiaryEntries(topicId).listen((entries) {
+      if (entries.any((e) => e.id == 'fast-cache' && e.blocks.isNotEmpty) &&
+          !seen.isCompleted) {
+        seen.complete(entries);
+      }
+    });
+    final pending = store.upsertDiary(
+      _entry(id: 'fast-cache', topicId: topicId, title: 'Instant'),
+    );
+    expect(
+      store.diaries.singleWhere((d) => d.id == 'fast-cache').blocks.single.content,
+      'body',
+    );
+    final list = await seen.future.timeout(const Duration(seconds: 2));
+    expect(list.single.blocks.single.content, 'body');
+    expect(delayed.completed, isFalse);
+    await pending;
+    expect(delayed.completed, isTrue);
+    await sub.cancel();
   });
 
   test('watchDiaryEntries emits after insert on web store', () async {
@@ -275,4 +351,166 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('image:images/photo.jpg'), 'AQID');
   });
+
+  test('auto-migrates SharedPreferences store into IdbKv', () async {
+    SharedPreferences.setMockInitialValues({
+      WebDiaryStore.storeKey: jsonEncode({
+        'topics': [
+          {
+            'id': 't-legacy',
+            'title': 'Legacy',
+            'subtitle': '',
+            'color': '#4A90E2',
+            'type': 'diary',
+            'sort_order': 0,
+          },
+        ],
+        'diaries': [
+          _entry(id: 'd-legacy', topicId: 't-legacy').toJson(),
+        ],
+        'profile': const UserProfile(
+          name: 'Mitsuha',
+          themeId: 'taki_sky',
+          language: 'ja',
+        ).toJson(),
+        'search_history': ['sakura'],
+      }),
+    });
+    final kv = MemoryIdbKv();
+    final store = WebDiaryStore(kv: kv);
+    await store.load();
+    expect(store.topics.single.id, 't-legacy');
+    expect(store.diaries.single.isBookmarked, isFalse);
+    expect(store.profile.name, 'Mitsuha');
+    expect(kv.data[WebDiaryStore.storeKey], isNotEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(WebDiaryStore.storeKey), isNotEmpty);
+    expect(prefs.getBool(WebDiaryStore.migratedKey), isTrue);
+
+    final reloaded = WebDiaryStore(kv: kv);
+    await reloaded.load();
+    expect(reloaded.diaries.single.id, 'd-legacy');
+  });
+
+  test('web backup: wipe IDB images then restore bytes', () async {
+    final kv = MemoryIdbKv();
+    final store = WebDiaryStore(kv: kv);
+    final storage = StorageService(kv: kv, useWeb: true);
+    final svc = DatabaseService(useWebStore: true, webStore: store);
+    await svc.init();
+    final topic = (await svc.getAllTopics()).first;
+    const photoBytes = [0xFF, 0xD8, 0xFF, 7, 8, 9];
+    await storage.writeImageBytes(
+      'images/photo.jpg',
+      Uint8List.fromList(photoBytes),
+    );
+    await svc.insertDiaryEntry(
+      _entry(id: 'web-photo', topicId: topic.id, title: 'Pic').copyWith(
+        blocks: const [
+          DiaryBlock(
+            position: 0,
+            type: BlockType.photo,
+            content: 'images/photo.jpg',
+          ),
+        ],
+      ),
+    );
+    final zip = await BackupService(db: svc, storage: storage).exportBytes();
+    final zipFile = ZipDecoder().decodeBytes(zip).files.firstWhere(
+      (f) => f.name == 'images/photo.jpg',
+    );
+    expect(zipFile.content, photoBytes);
+
+    kv.data.remove('image:images/photo.jpg');
+    kv.data.remove(WebDiaryStore.storeKey);
+
+    final kv2 = MemoryIdbKv();
+    final store2 = WebDiaryStore(kv: kv2);
+    final storage2 = StorageService(kv: kv2, useWeb: true);
+    final svc2 = DatabaseService(useWebStore: true, webStore: store2);
+    await svc2.init();
+    final result = await BackupService(
+      db: svc2,
+      storage: storage2,
+    ).importBytes(zip);
+    expect(result.ok, isTrue);
+    expect(
+      (await svc2.getDiaryEntry('web-photo'))!.blocks.single.content,
+      'images/photo.jpg',
+    );
+    expect(await storage2.readImageBytes('images/photo.jpg'), photoBytes);
+  });
+
+  test('web backup: additive merge keeps A and restores B', () async {
+    final kv = MemoryIdbKv();
+    final store = WebDiaryStore(kv: kv);
+    final storage = StorageService(kv: kv, useWeb: true);
+    final svc = DatabaseService(useWebStore: true, webStore: store);
+    await svc.init();
+    final topic = (await svc.getAllTopics()).first;
+    const bytesA = [1, 1, 1];
+    const bytesB = [9, 9, 9];
+    await storage.writeImageBytes(
+      'images/a.jpg',
+      Uint8List.fromList(bytesA),
+    );
+    await svc.insertDiaryEntry(
+      _entry(id: 'entry-a', topicId: topic.id, title: 'A').copyWith(
+        blocks: const [
+          DiaryBlock(
+            position: 0,
+            type: BlockType.photo,
+            content: 'images/a.jpg',
+          ),
+        ],
+      ),
+    );
+    final json = utf8.encode(
+      jsonEncode({
+        'format': 'mydiary-flutter',
+        'topics': [
+          {
+            'id': 'book-b',
+            'title': 'Other',
+            'type': 'diary',
+            'sort_order': 6,
+          },
+        ],
+        'diaries': [
+          _entry(
+            id: 'entry-b',
+            topicId: 'book-b',
+            title: 'B',
+            createdAt: DateTime(2026, 2, 1),
+          ).copyWith(
+            blocks: const [
+              DiaryBlock(
+                position: 0,
+                type: BlockType.photo,
+                content: 'images/b.jpg',
+              ),
+            ],
+          ).toJson(),
+        ],
+      }),
+    );
+    final archive = Archive()
+      ..addFile(ArchiveFile('backup.json', json.length, json))
+      ..addFile(ArchiveFile('images/b.jpg', bytesB.length, bytesB));
+    final result = await BackupService(db: svc, storage: storage).importBytes(
+      Uint8List.fromList(ZipEncoder().encode(archive)),
+    );
+    expect(result.ok, isTrue);
+    expect(await storage.readImageBytes('images/a.jpg'), bytesA);
+    expect(await storage.readImageBytes('images/b.jpg'), bytesB);
+    expect(
+      (await svc.getDiaryEntry('entry-a'))!.blocks.single.content,
+      'images/a.jpg',
+    );
+    expect(
+      (await svc.getDiaryEntry('entry-b'))!.blocks.single.content,
+      'images/b.jpg',
+    );
+  });
 }
+

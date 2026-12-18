@@ -209,5 +209,6 @@
     }
   },
   "resetAppConfirmWord": "RESET",
-  "deviceUnlockReason": "端末ロックでアプリのPINをリセットします"
+  "deviceUnlockReason": "端末ロックでアプリのPINをリセットします",
+  "iosAddToHomeHint": "共有 → ホーム画面に追加 で My Diary をインストール"
 }

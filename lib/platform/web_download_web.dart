@@ -25,7 +25,7 @@ extension type _Anchor(JSObject _) implements JSObject {
   external void click();
 }
 
-Future<void> downloadBytes(Uint8List bytes, String suggestedName) async {
+Future<void> downloadBytesImpl(Uint8List bytes, String suggestedName) async {
   final blob = _Blob([bytes.toJS].toJS);
   final url = _URL.createObjectURL(blob);
   final a = _document.createElement('a') as _Anchor;

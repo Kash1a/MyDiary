@@ -616,4 +616,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deviceUnlockReason =>
       'Confirm with your device lock to reset the app PIN';
+
+  @override
+  String get iosAddToHomeHint =>
+      'Share → Add to Home Screen to install My Diary';
 }

@@ -117,6 +117,46 @@ void main() {
     await subscription.cancel();
   });
 
+  test('insert emits timeline entry with blocks in the first snapshot', () async {
+    final topic = (await svc.getAllTopics()).firstWhere(
+      (t) => t.type == TopicType.diary,
+    );
+    final seen = Completer<DiaryEntry>();
+    final subscription = svc.watchDiaryEntries(topic.id).listen((entries) {
+      for (final e in entries) {
+        if (e.id == 'new-atomic' && !seen.isCompleted) {
+          seen.complete(e);
+        }
+      }
+    });
+    await svc.insertDiaryEntry(
+      DiaryEntry(
+        id: 'new-atomic',
+        topicId: topic.id,
+        createdAt: DateTime(2026, 3, 1),
+        updatedAt: DateTime(2026, 3, 1),
+        title: 'Kỷ niệm mới',
+        mood: Mood.happy,
+        weather: const Weather(
+          condition: WeatherCondition.sunny,
+          source: WeatherSource.manual,
+        ),
+        location: const Location(name: ''),
+        blocks: const [
+          DiaryBlock(
+            position: 0,
+            type: BlockType.text,
+            content: 'Nội dung tức thì',
+          ),
+        ],
+      ),
+    );
+    final stored = await seen.future.timeout(const Duration(seconds: 2));
+    expect(stored.title, 'Kỷ niệm mới');
+    expect(stored.blocks.single.content, 'Nội dung tức thì');
+    await subscription.cancel();
+  });
+
   test(
     'saving and updating an entry refreshes Android widget after writing data',
     () async {

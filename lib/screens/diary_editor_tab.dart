@@ -85,7 +85,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
   bool _bookmarked = false;
   String? _initialState;
   bool _closing = false;
-  bool _skipSaveDraftOnDispose = false;
+  bool _didCommitOrDiscard = false;
+  bool _preserveCommittedDraft = false;
+  bool _isSaving = false;
 
   String _editorState() => jsonEncode({
     'title': _titleCtrl.text,
@@ -146,7 +148,8 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
       }
       if (action == _CloseAction.saveDraft) {
         await _persistDraft(forceMeaningful: true);
-        _skipSaveDraftOnDispose = true;
+        _didCommitOrDiscard = true;
+        _preserveCommittedDraft = true;
         if (!mounted) return;
         ScaffoldMessenger.of(
           context,
@@ -159,7 +162,8 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
         return;
       }
       _saveTimer?.cancel();
-      _skipSaveDraftOnDispose = true;
+      _saveTimer = null;
+      _didCommitOrDiscard = true;
       if (widget.entry == null) {
         await _draft.init();
         await _draft.clearDraft(widget.topic.id);
@@ -173,6 +177,8 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
       return;
     }
     _saveTimer?.cancel();
+    _saveTimer = null;
+    _didCommitOrDiscard = true;
     if (widget.entry == null) {
       await _draft.init();
       await _draft.clearDraft(widget.topic.id);
@@ -261,6 +267,8 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     );
     if (!mounted) return;
     _saveTimer?.cancel();
+    _saveTimer = null;
+    _didCommitOrDiscard = true;
     if (widget.entry == null) {
       await _draft.init();
       await _draft.clearDraft(widget.topic.id);
@@ -338,7 +346,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      if (!_skipSaveDraftOnDispose) unawaited(_persistDraft());
+      if (!_didCommitOrDiscard && widget.entry == null) {
+        unawaited(_persistDraft());
+      }
     }
   }
 
@@ -347,7 +357,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     WidgetsBinding.instance.removeObserver(this);
     _saveTimer?.cancel();
     _saveTimer = null;
-    if (widget.entry == null && !_skipSaveDraftOnDispose) {
+    if (widget.entry == null && !_didCommitOrDiscard) {
       final topicId = widget.topic.id;
       final payload = _draftPayload();
       final hasContent = _hasMeaningfulNewContent();
@@ -465,9 +475,10 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
 
   // New-entry drafts only, keyed by topicId — existing entries never overwrite.
   void _scheduleAutoSave() {
-    if (widget.entry != null) return;
+    if (widget.entry != null || _didCommitOrDiscard) return;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(seconds: 2), () {
+      if (_didCommitOrDiscard || widget.entry != null) return;
       unawaited(_persistDraft());
     });
   }
@@ -493,16 +504,26 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
   };
 
   Future<void> _writeDraft(String topicId, Map<String, dynamic>? payload) async {
+    if (widget.entry != null) return;
     await _draft.init();
+    if (_didCommitOrDiscard) {
+      if (!_preserveCommittedDraft) {
+        await _draft.clearDraft(topicId);
+      }
+      return;
+    }
     if (payload == null) {
       await _draft.clearDraft(topicId);
       return;
     }
     await _draft.saveDraft(topicId, json.encode(payload));
+    if (_didCommitOrDiscard && !_preserveCommittedDraft) {
+      await _draft.clearDraft(topicId);
+    }
   }
 
   Future<void> _persistDraft({bool forceMeaningful = false}) async {
-    if (widget.entry != null || _skipSaveDraftOnDispose) return;
+    if (widget.entry != null || _didCommitOrDiscard) return;
     _saveTimer?.cancel();
     _saveTimer = null;
     final hasContent = forceMeaningful
@@ -510,7 +531,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
         : _draftHasContent();
     final payload = hasContent ? _draftPayload() : null;
     await _writeDraft(widget.topic.id, payload);
-    if (mounted) setState(() => _hasDraft = hasContent);
+    if (mounted && !_didCommitOrDiscard) {
+      setState(() => _hasDraft = hasContent);
+    }
   }
 
   List<String> _currentTags() {
@@ -519,6 +542,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
   }
 
   Future<void> _save() async {
+    if (_isSaving) return;
     if (_titleCtrl.text.trim().isEmpty &&
         _blocks.every((b) => b.content.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -526,10 +550,14 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
       );
       return;
     }
+    _isSaving = true;
     _saveTimer?.cancel();
+    _saveTimer = null;
+    _didCommitOrDiscard = true;
+    if (mounted) setState(() {});
     final svc = context.read<DatabaseService>();
     final now = DateTime.now();
-    final saved = DiaryEntry(
+    var saved = DiaryEntry(
       id: widget.entry?.id ?? '',
       topicId: widget.topic.id,
       createdAt: _dateTime,
@@ -545,26 +573,40 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     );
     try {
       if (widget.entry == null) {
-        await svc.insertDiaryEntry(saved);
+        final id = await svc.insertDiaryEntry(saved);
+        saved = saved.copyWith(id: id);
         await _draft.init();
         await _draft.clearDraft(widget.topic.id);
       } else {
         await svc.updateDiaryEntry(saved);
       }
     } on StorageQuotaException {
+      _isSaving = false;
+      _didCommitOrDiscard = false;
       if (mounted) {
+        setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(AppLocalizations.of(context).storageQuotaError)),
         );
       }
       return;
+    } catch (_) {
+      _isSaving = false;
+      _didCommitOrDiscard = false;
+      if (mounted) setState(() {});
+      rethrow;
     }
     if (mounted && !widget.embedded && Navigator.canPop(context)) {
-      Navigator.pop(context, true);
+      Navigator.pop(context, saved);
+    } else if (mounted) {
+      _isSaving = false;
+      setState(() {});
     }
   }
 
   Future<void> _discardDraft() async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
     if (widget.entry == null) {
       await _draft.init();
       await _draft.clearDraft(widget.topic.id);
@@ -945,7 +987,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
           ),
           IconButton(
             tooltip: l10n.saveLabel,
-            onPressed: _save,
+            onPressed: _isSaving ? null : _save,
             style: IconButton.styleFrom(
               backgroundColor: theme.accent,
               foregroundColor: theme.onAccent,
@@ -1008,7 +1050,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
                               _scheduleAutoSave();
                             },
                           ),
-                        if (_mood != null)
+                        if (_mood != null &&
+                            (_mood != Mood.custom ||
+                                _customMoodLabel.trim().isNotEmpty))
                           _chip(
                             icon: _moodChipIcon(),
                             label: _moodChipLabel(l10n),
@@ -1096,9 +1140,9 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
                               });
                               _scheduleAutoSave();
                             },
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontFamily,
-                              fontSize: 14,
+                              fontSize: AppTheme.inputFontSize(14),
                             ),
                             decoration: InputDecoration(
                               hintText: l10n.tagsLabel,
@@ -1274,6 +1318,7 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
                       TextField(
                         key: const Key('tags_input_sheet'),
                         controller: _tagsCtrl,
+                        style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
                         onChanged: (_) => _scheduleAutoSave(),
                         onSubmitted: (raw) {
                           final extra = parseTagInput(raw);

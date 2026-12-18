@@ -117,6 +117,44 @@ void main() {
     expect(find.text('Bầu trời'), findsOneWidget);
     expect(find.text('San hô'), findsOneWidget);
     expect(find.text('Tùy chọn'), findsOneWidget);
+    final skyRadio = tester.getTopLeft(
+      find.descendant(
+        of: find.widgetWithText(RadioListTile<String>, 'Bầu trời'),
+        matching: find.byType(Radio<String>),
+      ),
+    );
+    final coralRadio = tester.getTopLeft(
+      find.descendant(
+        of: find.widgetWithText(RadioListTile<String>, 'San hô'),
+        matching: find.byType(Radio<String>),
+      ),
+    );
+    final customRadio = tester.getTopLeft(
+      find.descendant(
+        of: find.widgetWithText(RadioListTile<String>, 'Tùy chọn'),
+        matching: find.byType(Radio<String>),
+      ),
+    );
+    expect(customRadio.dx, skyRadio.dx);
+    expect(customRadio.dx, coralRadio.dx);
+  });
+
+  testWidgets('custom theme swatches span the picker width', (tester) async {
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tùy chọn'));
+    await tester.pumpAndSettle();
+    final picker = find.byType(CustomThemePicker);
+    final swatches = find.descendant(
+      of: picker,
+      matching: find.byType(ColorSwatchPicker),
+    );
+    expect(swatches, findsNWidgets(8));
+    final apply = tester.getRect(find.widgetWithText(FilledButton, 'Áp dụng'));
+    final first = tester.getRect(swatches.first);
+    final last = tester.getRect(swatches.last);
+    expect(first.left, closeTo(apply.left, 1));
+    expect(last.right, closeTo(apply.right, 1));
   });
 
   testWidgets('selected custom theme opens its picker again', (tester) async {
@@ -156,6 +194,85 @@ void main() {
     expect(find.text('Tông màu'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('custom_seed_argb'), selected.toARGB32());
+  });
+
+  testWidgets('custom HSL sliders drag and apply the new color', (tester) async {
+    final theme = AppTheme();
+    await tester.pumpWidget(wrap(theme));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tùy chọn'));
+    await tester.pumpAndSettle();
+
+    final before = HSLColor.fromColor(theme.customSeed);
+    Future<void> dragSlider(Key key) async {
+      final slider = find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(Slider),
+      );
+      expect(tester.getSize(slider).height, greaterThanOrEqualTo(48));
+      await tester.drag(slider, const Offset(80, 0));
+      await tester.pumpAndSettle();
+    }
+
+    await dragSlider(const Key('hsl_slider_hue'));
+    await dragSlider(const Key('hsl_slider_saturation'));
+    await dragSlider(const Key('hsl_slider_lightness'));
+
+    final afterDrag = HSLColor.fromColor(theme.customSeed);
+    expect(afterDrag.hue, isNot(closeTo(before.hue, 0.5)));
+    expect(afterDrag.saturation, isNot(closeTo(before.saturation, 0.01)));
+    expect(afterDrag.lightness, isNot(closeTo(before.lightness, 0.01)));
+
+    final applied = theme.customSeed;
+    await tester.tap(find.text('Áp dụng'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tông màu'), findsNothing);
+    expect(theme.customSeed.toARGB32(), applied.toARGB32());
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('custom_seed_argb'), applied.toARGB32());
+  });
+
+  testWidgets('HSL sliders keep other channels exact while dragging', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tùy chọn'));
+    await tester.pumpAndSettle();
+
+    Slider sliderOf(Key key) => tester.widget<Slider>(
+      find.descendant(of: find.byKey(key), matching: find.byType(Slider)),
+    );
+    Finder finderOf(Key key) => find.descendant(
+      of: find.byKey(key),
+      matching: find.byType(Slider),
+    );
+
+    final hue0 = sliderOf(const Key('hsl_slider_hue')).value;
+    final sat0 = sliderOf(const Key('hsl_slider_saturation')).value;
+
+    await tester.drag(finderOf(const Key('hsl_slider_lightness')), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue0));
+    expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(sat0));
+
+    await tester.drag(finderOf(const Key('hsl_slider_lightness')), const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue0));
+    expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(sat0));
+    final lightAfterLight = sliderOf(const Key('hsl_slider_lightness')).value;
+
+    await tester.drag(finderOf(const Key('hsl_slider_saturation')), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue0));
+    expect(sliderOf(const Key('hsl_slider_lightness')).value, equals(lightAfterLight));
+    final satAfter = sliderOf(const Key('hsl_slider_saturation')).value;
+    expect(satAfter, closeTo(0.02, 0.0001));
+
+    await tester.drag(finderOf(const Key('hsl_slider_hue')), const Offset(80, 0));
+    await tester.pumpAndSettle();
+    expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(satAfter));
+    expect(sliderOf(const Key('hsl_slider_lightness')).value, equals(lightAfterLight));
   });
 
   testWidgets('background controls update preview and reset', (tester) async {
@@ -202,6 +319,78 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Màu 1'), findsOneWidget);
   });
+
+  testWidgets(
+    'gradient HSL sliders keep other channels exact and preserve each stop',
+    (tester) async {
+      await tester.pumpWidget(wrap());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nền'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chuyển màu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('gradient_custom')));
+      await tester.pumpAndSettle();
+
+      Slider sliderOf(Key key) => tester.widget<Slider>(
+        find.descendant(of: find.byKey(key), matching: find.byType(Slider)),
+      );
+      Finder finderOf(Key key) => find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(Slider),
+      );
+
+      final hue1 = sliderOf(const Key('hsl_slider_hue')).value;
+      final sat1 = sliderOf(const Key('hsl_slider_saturation')).value;
+
+      await tester.ensureVisible(finderOf(const Key('hsl_slider_lightness')));
+      await tester.drag(
+        finderOf(const Key('hsl_slider_lightness')),
+        const Offset(400, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue1));
+      expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(sat1));
+
+      await tester.drag(
+        finderOf(const Key('hsl_slider_lightness')),
+        const Offset(-400, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue1));
+      expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(sat1));
+      final light1 = sliderOf(const Key('hsl_slider_lightness')).value;
+
+      await tester.tap(find.text('Màu 2'));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        finderOf(const Key('hsl_slider_lightness')),
+        const Offset(200, 0),
+      );
+      await tester.pumpAndSettle();
+      final hue2 = sliderOf(const Key('hsl_slider_hue')).value;
+      final sat2 = sliderOf(const Key('hsl_slider_saturation')).value;
+      final light2 = sliderOf(const Key('hsl_slider_lightness')).value;
+
+      await tester.tap(find.text('Màu 1'));
+      await tester.pumpAndSettle();
+      expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue1));
+      expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(sat1));
+      expect(sliderOf(const Key('hsl_slider_lightness')).value, equals(light1));
+
+      await tester.tap(find.byKey(const Key('gradient_swap')));
+      await tester.pumpAndSettle();
+      expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue2));
+      expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(sat2));
+      expect(sliderOf(const Key('hsl_slider_lightness')).value, equals(light2));
+
+      await tester.tap(find.text('Màu 2'));
+      await tester.pumpAndSettle();
+      expect(sliderOf(const Key('hsl_slider_hue')).value, equals(hue1));
+      expect(sliderOf(const Key('hsl_slider_saturation')).value, equals(sat1));
+      expect(sliderOf(const Key('hsl_slider_lightness')).value, equals(light1));
+    },
+  );
 
   testWidgets('Settings language sheet updates AppTheme', (tester) async {
     await tester.pumpWidget(wrap());

@@ -7,6 +7,7 @@ import '../widgets/passkey_settings_tile.dart';
 import '../widgets/appearance_settings.dart';
 import '../widgets/custom_theme_picker.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/web_app_frame.dart';
 import '../services/context_service.dart';
 import '../services/database_service.dart';
 import '../theme/app_theme.dart';
@@ -101,7 +102,9 @@ class SettingsScreen extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      enableDrag: true,
       showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: WebAppFrame.maxWidth),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
@@ -184,26 +187,29 @@ class SettingsScreen extends StatelessWidget {
                       title: Text(l10n.themeMitsuha),
                       value: 'mitsuha_coral',
                     ),
-                    ListTile(
-                      leading: const IgnorePointer(
-                        child: Radio<String>(value: 'custom'),
-                      ),
-                      title: Text(l10n.themeCustom),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircleAvatar(
-                            radius: 8,
-                            backgroundColor: theme.customSeed,
-                          ),
-                          const Icon(Icons.chevron_right),
-                        ],
-                      ),
-                      onTap: () {
-                        theme.setThemeId('custom');
-                        _persistProfile(context);
-                        _openSheet(context, const CustomThemePicker());
+                    Listener(
+                      onPointerDown: (_) {
+                        if (theme.currentThemeId == 'custom') {
+                          _openSheet(
+                            context,
+                            const CustomThemePicker(),
+                          );
+                        }
                       },
+                      child: RadioListTile<String>(
+                        title: Text(l10n.themeCustom),
+                        value: 'custom',
+                        secondary: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              radius: 8,
+                              backgroundColor: theme.customSeed,
+                            ),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),

@@ -12,20 +12,25 @@ import '../models/diary_entry.dart';
 
 class WidgetPalette {
   const WidgetPalette({
-    required this.bgStart,
-    required this.bgEnd,
-    required this.title,
-    required this.subtitle,
-    required this.actionBg,
-    required this.actionFg,
+    required this.widgetAccentColor,
+    required this.widgetOnAccentColor,
+    required this.widgetBgColor,
+    required this.widgetTextColor,
+    required this.widgetSubtextColor,
   });
 
-  final int bgStart;
-  final int bgEnd;
-  final int title;
-  final int subtitle;
-  final int actionBg;
-  final int actionFg;
+  final int widgetAccentColor;
+  final int widgetOnAccentColor;
+  final int widgetBgColor;
+  final int widgetTextColor;
+  final int widgetSubtextColor;
+
+  int get bgStart => widgetBgColor;
+  int get bgEnd => widgetBgColor;
+  int get title => widgetTextColor;
+  int get subtitle => widgetSubtextColor;
+  int get actionBg => widgetAccentColor;
+  int get actionFg => widgetOnAccentColor;
 }
 
 /// Clears legacy widget data and refreshes the privacy-safe Android widget.
@@ -41,41 +46,60 @@ class DiaryWidgetService {
   static const subtitleColorKey = 'widget_subtitle_color';
   static const actionBgKey = 'widget_action_bg';
   static const actionFgKey = 'widget_action_fg';
+  static const accentColorKey = 'widgetAccentColor';
+  static const onAccentColorKey = 'widgetOnAccentColor';
+  static const bgColorKey = 'widgetBgColor';
+  static const textColorKey = 'widgetTextColor';
+  static const subtextColorKey = 'widgetSubtextColor';
   static const isDarkKey = 'widget_is_dark';
   static const newEntryUri = 'mydiary://new-entry';
   static Future<void>? _pendingUpdate;
 
+  static const _onLight = Color(0xFF1A222B);
+  static const _onDark = Color(0xFFFFFFFF);
+  static const _darkSurface = Color(0xFF1A222B);
+
   static WidgetPalette paletteFrom({
     required Color accent,
     required bool isDark,
+    Color? surface,
+    Color? surfaceEnd,
   }) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: accent,
-      brightness: isDark ? Brightness.dark : Brightness.light,
-    );
     final hsl = HSLColor.fromColor(accent);
-    final Color bgStart;
-    final Color bgEnd;
-    final Color title;
-    final Color subtitle;
-    if (isDark) {
-      bgStart = scheme.surfaceContainerHigh;
-      bgEnd = scheme.surfaceContainerLowest;
-      title = scheme.onSurface;
-      subtitle = scheme.onSurfaceVariant;
+    final sat = hsl.saturation;
+    final Color bg;
+    if (surface != null) {
+      if (isDark) {
+        final mix = Color.lerp(surface, surfaceEnd ?? surface, 0.5)!;
+        bg = Color.lerp(_darkSurface, mix, 0.28)!;
+      } else {
+        bg = Color.lerp(surface, surfaceEnd ?? surface, 0.5)!;
+      }
+    } else if (isDark) {
+      bg = hsl
+          .withSaturation((sat * 0.35).clamp(0.0, 1.0))
+          .withLightness(0.16)
+          .toColor();
     } else {
-      bgStart = hsl.withSaturation(0.42).withLightness(0.95).toColor();
-      bgEnd = hsl.withSaturation(0.48).withLightness(0.84).toColor();
-      title = hsl.withSaturation(0.55).withLightness(0.22).toColor();
-      subtitle = hsl.withSaturation(0.28).withLightness(0.38).toColor();
+      bg = hsl
+          .withSaturation((sat * 0.42).clamp(0.0, 1.0))
+          .withLightness(0.95)
+          .toColor();
     }
+    final onBgDark = bg.computeLuminance() > 0.5;
+    final title = onBgDark
+        ? hsl.withSaturation((sat * 0.55).clamp(0.0, 1.0)).withLightness(0.22).toColor()
+        : _onDark;
+    final subtitle = onBgDark
+        ? hsl.withSaturation((sat * 0.28).clamp(0.0, 1.0)).withLightness(0.38).toColor()
+        : _onDark.withValues(alpha: 0.72);
+    final onAccent = accent.computeLuminance() > 0.5 ? _onLight : _onDark;
     return WidgetPalette(
-      bgStart: bgStart.toARGB32(),
-      bgEnd: bgEnd.toARGB32(),
-      title: title.toARGB32(),
-      subtitle: subtitle.toARGB32(),
-      actionBg: scheme.primary.toARGB32(),
-      actionFg: scheme.onPrimary.toARGB32(),
+      widgetAccentColor: accent.toARGB32(),
+      widgetOnAccentColor: onAccent.toARGB32(),
+      widgetBgColor: bg.toARGB32(),
+      widgetTextColor: title.toARGB32(),
+      widgetSubtextColor: subtitle.toARGB32(),
     );
   }
 
@@ -159,10 +183,17 @@ class DiaryWidgetService {
   Future<void> publishAppearance({
     required Color accent,
     required bool isDark,
+    Color? surface,
+    Color? surfaceEnd,
   }) => _enqueue(() async {
     try {
       final sp = await SharedPreferences.getInstance();
-      final palette = paletteFrom(accent: accent, isDark: isDark);
+      final palette = paletteFrom(
+        accent: accent,
+        isDark: isDark,
+        surface: surface,
+        surfaceEnd: surfaceEnd,
+      );
       await sp.setBool(isDarkKey, isDark);
       await sp.setInt(bgStartKey, palette.bgStart);
       await sp.setInt(bgEndKey, palette.bgEnd);
@@ -170,6 +201,11 @@ class DiaryWidgetService {
       await sp.setInt(subtitleColorKey, palette.subtitle);
       await sp.setInt(actionBgKey, palette.actionBg);
       await sp.setInt(actionFgKey, palette.actionFg);
+      await sp.setInt(accentColorKey, palette.widgetAccentColor);
+      await sp.setInt(onAccentColorKey, palette.widgetOnAccentColor);
+      await sp.setInt(bgColorKey, palette.widgetBgColor);
+      await sp.setInt(textColorKey, palette.widgetTextColor);
+      await sp.setInt(subtextColorKey, palette.widgetSubtextColor);
       await refresh();
     } catch (_) {
       // Widget updates must not affect settings.

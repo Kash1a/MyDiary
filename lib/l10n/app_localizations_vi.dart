@@ -610,4 +610,8 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get deviceUnlockReason =>
       'Xác nhận bằng khóa màn hình để đặt lại mã PIN ứng dụng';
+
+  @override
+  String get iosAddToHomeHint =>
+      'Chia sẻ → Thêm vào Màn hình chính để cài My Diary';
 }

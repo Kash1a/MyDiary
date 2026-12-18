@@ -604,4 +604,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get deviceUnlockReason => '端末ロックでアプリのPINをリセットします';
+
+  @override
+  String get iosAddToHomeHint => '共有 → ホーム画面に追加 で My Diary をインストール';
 }

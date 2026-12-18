@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 import 'package:pointycastle/export.dart';
+import 'package:uuid/uuid.dart';
 
 import '../models/diary_block.dart';
 import '../models/diary_entry.dart';
@@ -25,6 +26,7 @@ class BackupService {
 
   final DatabaseService db;
   final StorageService storage;
+  final _uuid = const Uuid();
 
   bool containsSensitiveLocation(List<DiaryEntry> entries) {
     return entries.any(
@@ -124,7 +126,8 @@ class BackupService {
     if (format != 'mydiary-flutter' && format != 'mydiary.v1') {
       return const ImportResult(ok: false, warnings: ['unknown_format']);
     }
-    final images = _extractImages(archive);
+    final extracted = _extractImages(archive);
+    final allocated = await _allocateImageDestinations(extracted);
     Future<ImportResult> merge(Future<void> Function() promote) async {
       final profileData = map['profile'];
       final topics = <Topic>[];
@@ -143,15 +146,22 @@ class BackupService {
         if (raw is! Map<String, dynamic>) {
           throw const FormatException('invalid diary');
         }
-        diaries.add(DiaryEntry.fromJson(raw));
+        diaries.add(
+          _remapEntryPhotos(DiaryEntry.fromJson(raw), allocated.remap),
+        );
+      }
+      UserProfile? profile;
+      if (profileData is Map<String, dynamic>) {
+        profile = _remapProfilePhotos(
+          UserProfile.fromJson(profileData),
+          allocated.remap,
+        );
       }
       final result = await db.mergeImportedData(
         topics: topics,
         diaries: diaries,
         topicIsDefault: flags,
-        profile: profileData is Map<String, dynamic>
-            ? UserProfile.fromJson(profileData)
-            : null,
+        profile: profile,
       );
       await promote();
       return result;
@@ -159,7 +169,7 @@ class BackupService {
 
     return commitStagedImages(
       storage: storage,
-      images: images,
+      images: allocated.files,
       run: (promote) {
         if (db.usesWebStore) return merge(promote);
         return db.db.transaction(() => merge(promote));
@@ -174,6 +184,61 @@ class BackupService {
     );
   }
 
+  DiaryEntry _remapEntryPhotos(DiaryEntry entry, Map<String, String> remap) {
+    return entry.copyWith(
+      blocks: [
+        for (final b in entry.blocks)
+          if (b.type == BlockType.photo && b.content.isNotEmpty)
+            b.copyWith(
+              content: remap[relativeImagePath(b.content)] ??
+                  remap[b.content] ??
+                  relativeImagePath(b.content),
+            )
+          else
+            b,
+      ],
+    );
+  }
+
+  UserProfile _remapProfilePhotos(
+    UserProfile profile,
+    Map<String, String> remap,
+  ) {
+    String? mapOne(String? path) {
+      if (path == null || path.isEmpty) return path;
+      final n = relativeImagePath(path);
+      return remap[n] ?? remap[path] ?? n;
+    }
+
+    return profile.copyWith(
+      avatar: mapOne(profile.avatar),
+      bannerBg: mapOne(profile.bannerBg),
+    );
+  }
+
+  Future<_AllocatedImages> _allocateImageDestinations(
+    Map<String, Uint8List> images,
+  ) async {
+    final remap = <String, String>{};
+    final files = <String, Uint8List>{};
+    for (final image in images.entries) {
+      if (image.value.isEmpty) continue;
+      var dest = image.key;
+      try {
+        final existing = await storage.readImageBytes(dest);
+        if (existing != null) {
+          final ext = p.extension(dest);
+          dest = 'images/img_${_uuid.v4()}${ext.isEmpty ? '.jpg' : ext}';
+        }
+      } catch (_) {
+        continue;
+      }
+      remap[image.key] = dest;
+      files[dest] = image.value;
+    }
+    return _AllocatedImages(files: files, remap: remap);
+  }
+
   Future<void> _addImages(Archive archive) async {
     final diaries = await db.getAllDiaryEntries();
     final paths = <String>{};
@@ -185,13 +250,20 @@ class BackupService {
       }
     }
     final profile = await db.getProfile();
-    if (profile.avatar != null) paths.add(profile.avatar!);
-    if (profile.bannerBg != null) paths.add(profile.bannerBg!);
+    if (profile.avatar != null && profile.avatar!.isNotEmpty) {
+      paths.add(profile.avatar!);
+    }
+    if (profile.bannerBg != null && profile.bannerBg!.isNotEmpty) {
+      paths.add(profile.bannerBg!);
+    }
     for (final rel in paths) {
       try {
-        final data = await storage.readImageBytes(rel);
-        if (data != null) {
-          archive.addFile(ArchiveFile(rel, data.length, data));
+        final zipRel = relativeImagePath(rel);
+        final data =
+            await storage.readImageBytes(rel) ??
+            await storage.readImageBytes(zipRel);
+        if (data != null && data.isNotEmpty) {
+          archive.addFile(ArchiveFile(zipRel, data.length, data));
         }
       } catch (_) {}
     }
@@ -202,13 +274,18 @@ class BackupService {
     for (final f in archive.files) {
       if (!f.isFile) continue;
       final name = f.name.replaceAll('\\', '/');
+      if (name == 'backup.json' || name.endsWith('/backup.json')) continue;
       if (!name.contains('images/')) continue;
       final rel = name.substring(name.indexOf('images/'));
       final parts = rel.split('/');
       if (parts.any((part) => part == '..' || part == '.' || part.isEmpty)) {
-        throw const FormatException('Invalid image path');
+        continue;
       }
-      images[rel] = Uint8List.fromList(f.content as List<int>);
+      try {
+        final bytes = Uint8List.fromList(f.content as List<int>);
+        if (bytes.isEmpty) continue;
+        images[rel] = bytes;
+      } catch (_) {}
     }
     return images;
   }
@@ -260,6 +337,24 @@ class BackupService {
     final r = Random.secure();
     return Uint8List.fromList(List<int>.generate(n, (_) => r.nextInt(256)));
   }
+}
+
+class _AllocatedImages {
+  const _AllocatedImages({required this.files, required this.remap});
+
+  final Map<String, Uint8List> files;
+  final Map<String, String> remap;
+}
+
+/// Normalizes a stored photo ref to a zip/app-relative `images/...` path.
+String relativeImagePath(String raw) {
+  var n = raw.replaceAll('\\', '/');
+  if (n.contains('images/')) {
+    n = n.substring(n.indexOf('images/'));
+  } else {
+    n = 'images/${n.split('/').last}';
+  }
+  return n;
 }
 
 /// Writes ZIP images to a staging prefix first, then copies them to dest

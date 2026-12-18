@@ -1272,6 +1272,12 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Xác nhận bằng khóa màn hình để đặt lại mã PIN ứng dụng'**
   String get deviceUnlockReason;
+
+  /// No description provided for @iosAddToHomeHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chia sẻ → Thêm vào Màn hình chính để cài My Diary'**
+  String get iosAddToHomeHint;
 }
 
 class _AppLocalizationsDelegate

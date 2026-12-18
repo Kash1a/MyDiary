@@ -102,9 +102,6 @@ class DiaryWidgetProvider : AppWidgetProvider() {
     )
 
     private fun readPalette(prefs: android.content.SharedPreferences): Palette? {
-        if (!prefs.contains("flutter.widget_bg_start") || !prefs.contains("flutter.widget_bg_end")) {
-            return null
-        }
         fun color(key: String, fallback: Int): Int {
             val value = if (prefs.contains(key)) {
                 try {
@@ -115,16 +112,22 @@ class DiaryWidgetProvider : AppWidgetProvider() {
             } else fallback
             return value
         }
-        val start = color("flutter.widget_bg_start", 0)
-        val end = color("flutter.widget_bg_end", 0)
-        if (start == 0 || end == 0) return null
+        fun colorOr(newKey: String, oldKey: String, fallback: Int): Int {
+            return if (prefs.contains(newKey)) color(newKey, fallback) else color(oldKey, fallback)
+        }
+        val hasNew = prefs.contains("flutter.widgetBgColor") && prefs.contains("flutter.widgetAccentColor")
+        val hasOld = prefs.contains("flutter.widget_bg_start") && prefs.contains("flutter.widget_bg_end")
+        if (!hasNew && !hasOld) return null
+        val bg = colorOr("flutter.widgetBgColor", "flutter.widget_bg_start", 0)
+        val accent = colorOr("flutter.widgetAccentColor", "flutter.widget_action_bg", 0)
+        if (bg == 0 || accent == 0) return null
         return Palette(
-            bgStart = start,
-            bgEnd = end,
-            title = color("flutter.widget_title_color", 0xFF183B5B.toInt()),
-            subtitle = color("flutter.widget_subtitle_color", 0xFF183B5B.toInt()),
-            actionBg = color("flutter.widget_action_bg", 0xFF235D96.toInt()),
-            actionFg = color("flutter.widget_action_fg", 0xFFFFFFFF.toInt()),
+            bgStart = bg,
+            bgEnd = colorOr("flutter.widgetBgColor", "flutter.widget_bg_end", bg),
+            title = colorOr("flutter.widgetTextColor", "flutter.widget_title_color", 0xFF183B5B.toInt()),
+            subtitle = colorOr("flutter.widgetSubtextColor", "flutter.widget_subtitle_color", 0xFF183B5B.toInt()),
+            actionBg = accent,
+            actionFg = colorOr("flutter.widgetOnAccentColor", "flutter.widget_action_fg", 0xFFFFFFFF.toInt()),
         )
     }
 

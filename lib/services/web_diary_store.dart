@@ -7,18 +7,22 @@ import 'package:uuid/uuid.dart';
 import '../models/diary_entry.dart';
 import '../models/topic.dart';
 import '../models/user_profile.dart';
+import '../platform/idb_kv.dart';
 import 'storage_service.dart';
 
-/// Browser JSON persistence for diaries (SharedPreferences / localStorage).
+/// Browser JSON persistence for diaries (IndexedDB, with SharedPreferences migration).
 class WebDiaryStore {
-  WebDiaryStore({SharedPreferences? prefs, Uuid? uuid})
+  WebDiaryStore({SharedPreferences? prefs, Uuid? uuid, IdbKv? kv})
     : _injectedPrefs = prefs,
-      _uuid = uuid ?? const Uuid();
+      _uuid = uuid ?? const Uuid(),
+      _kv = kv ?? createIdbKv();
 
   static const storeKey = 'web_diary_store_v1';
+  static const migratedKey = 'web_diary_store_idb_migrated_v1';
 
   final SharedPreferences? _injectedPrefs;
   final Uuid _uuid;
+  final IdbKv _kv;
   SharedPreferences? _prefs;
 
   List<Topic> topics = [];
@@ -59,7 +63,16 @@ class WebDiaryStore {
 
   Future<void> load() async {
     _prefs ??= _injectedPrefs ?? await SharedPreferences.getInstance();
-    final raw = _prefs!.getString(storeKey);
+    var raw = await _kv.getString(storeKey);
+    if (raw == null || raw.isEmpty) {
+      final legacy = _prefs!.getString(storeKey);
+      if (legacy != null && legacy.isNotEmpty) {
+        await _kv.setString(storeKey, legacy);
+        raw = legacy;
+        await _migrateImages();
+        await _prefs!.setBool(migratedKey, true);
+      }
+    }
     if (raw == null || raw.isEmpty) {
       if (topics.isEmpty) {
         topics = [
@@ -105,10 +118,32 @@ class WebDiaryStore {
     }
   }
 
-  Future<void> persist() async {
+  Future<void> _migrateImages() async {
     _prefs ??= _injectedPrefs ?? await SharedPreferences.getInstance();
+    for (final key in _prefs!.getKeys()) {
+      if (!key.startsWith('image:')) continue;
+      final value = _prefs!.getString(key);
+      if (value == null) continue;
+      final existing = await _kv.getString(key);
+      if (existing == null) {
+        await _kv.setString(key, value);
+      }
+    }
+  }
+
+  void _broadcast() {
+    _topicsCtrl.add(List.unmodifiable(topics));
+    final ids = {...topics.map((t) => t.id), ...diaries.map((d) => d.topicId)};
+    for (final id in ids) {
+      _diariesCtrl.add((id, _entriesFor(id)));
+    }
+    _diariesCtrl.add((bookmarkedFilterId, _entriesFor(bookmarkedFilterId)));
+  }
+
+  Future<void> persist() async {
+    _broadcast();
     try {
-      final ok = await _prefs!.setString(
+      await _kv.setString(
         storeKey,
         jsonEncode({
           'topics': topics.map((t) => t.toJson()).toList(),
@@ -117,21 +152,12 @@ class WebDiaryStore {
           'search_history': searchHistory,
         }),
       );
-      if (!ok) {
-        throw const StorageQuotaException();
-      }
     } catch (e) {
       if (e is StorageQuotaException) rethrow;
       final msg = e.toString().toLowerCase();
       if (msg.contains('quota')) throw const StorageQuotaException();
       rethrow;
     }
-    _topicsCtrl.add(List.unmodifiable(topics));
-    final ids = {...topics.map((t) => t.id), ...diaries.map((d) => d.topicId)};
-    for (final id in ids) {
-      _diariesCtrl.add((id, _entriesFor(id)));
-    }
-    _diariesCtrl.add((bookmarkedFilterId, _entriesFor(bookmarkedFilterId)));
   }
 
   List<DiaryEntry> _entriesFor(String topicId) {

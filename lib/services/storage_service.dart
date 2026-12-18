@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../platform/idb_kv.dart';
+import '../platform/image_compress.dart';
 import '../platform/io_bridge.dart'
     if (dart.library.io) '../platform/io_bridge_io.dart';
 
@@ -15,13 +17,17 @@ class StorageQuotaException implements Exception {
 
 /// Stores images under the app documents directory as relative paths.
 class StorageService {
-  StorageService({this.documentsDir});
+  StorageService({this.documentsDir, IdbKv? kv, bool? useWeb})
+    : _kv = kv ?? createIdbKv(),
+      useWeb = useWeb ?? kIsWeb;
 
   dynamic documentsDir;
+  final IdbKv _kv;
+  final bool useWeb;
   final _uuid = const Uuid();
 
   Future<dynamic> _docs() async {
-    if (kIsWeb) {
+    if (useWeb) {
       throw UnsupportedError('path_provider is not used on web');
     }
     return documentsDir ??= await getApplicationDocumentsDirectory();
@@ -33,18 +39,28 @@ class StorageService {
   }
 
   Future<String> saveImageBytes(Uint8List bytes, String ext) async {
+    var data = bytes;
+    if (useWeb) {
+      data = await compressImageForWeb(bytes);
+    }
     final suffix = ext.isEmpty ? '.jpg' : (ext.startsWith('.') ? ext : '.$ext');
     final name = 'img_${_uuid.v4()}$suffix';
     final path = 'images/$name';
-    await writeImageBytes(path, bytes);
+    await writeImageBytes(path, data);
     return path;
   }
 
   Future<Uint8List?> readImageBytes(String relativePath) async {
-    if (kIsWeb) {
-      final value = (await SharedPreferences.getInstance()).getString(
-        'image:$relativePath',
-      );
+    if (useWeb) {
+      var value = await _kv.getString('image:$relativePath');
+      if (value == null) {
+        value = (await SharedPreferences.getInstance()).getString(
+          'image:$relativePath',
+        );
+        if (value != null) {
+          await _kv.setString('image:$relativePath', value);
+        }
+      }
       return value == null ? null : base64Decode(value);
     }
     final file = await getImageFile(relativePath);
@@ -52,13 +68,9 @@ class StorageService {
   }
 
   Future<void> writeImageBytes(String relativePath, Uint8List bytes) async {
-    if (kIsWeb) {
+    if (useWeb) {
       try {
-        final ok = await (await SharedPreferences.getInstance()).setString(
-          'image:$relativePath',
-          base64Encode(bytes),
-        );
-        if (!ok) throw const StorageQuotaException();
+        await _kv.setString('image:$relativePath', base64Encode(bytes));
       } catch (e) {
         if (e is StorageQuotaException) rethrow;
         final msg = e.toString().toLowerCase();
@@ -73,10 +85,8 @@ class StorageService {
   }
 
   Future<void> deleteImage(String relativePath) async {
-    if (kIsWeb) {
-      await (await SharedPreferences.getInstance()).remove(
-        'image:$relativePath',
-      );
+    if (useWeb) {
+      await _kv.remove('image:$relativePath');
       return;
     }
     final file = await getImageFile(relativePath);

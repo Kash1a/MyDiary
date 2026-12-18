@@ -75,6 +75,9 @@ class _LocationPickerState extends State<LocationPicker> {
       );
     } catch (_) {
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).gpsUnavailable)),
+      );
     }
   }
 
@@ -113,6 +116,7 @@ class _LocationPickerState extends State<LocationPicker> {
           TextField(
             key: const Key('location_name_field'),
             controller: _name,
+            style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
             decoration: InputDecoration(
               labelText: AppLocalizations.of(context).locationLabel,
             ),
@@ -121,6 +125,7 @@ class _LocationPickerState extends State<LocationPicker> {
             TextField(
               key: const Key('location_address_field'),
               controller: _address,
+              style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
               decoration: InputDecoration(
                 labelText: AppLocalizations.of(context).locationDetailed,
               ),

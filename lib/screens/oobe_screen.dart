@@ -219,6 +219,7 @@ class _OobeScreenState extends State<OobeScreen> {
           key: const Key('oobe_name'),
           controller: _name,
           onChanged: (_) => setState(() {}),
+          style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
           decoration: InputDecoration(labelText: l10n.nameLabel),
         ),
         const Spacer(),

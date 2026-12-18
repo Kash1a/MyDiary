@@ -140,6 +140,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           TextField(
                             key: const Key('profile_name'),
                             controller: _name,
+                            style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
                             decoration: InputDecoration(
                               labelText: l10n.nameLabel,
                             ),

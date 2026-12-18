@@ -153,7 +153,7 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
 
   Future<void> _openEditor() async {
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await showModalBottomSheet<Object?>(
       context: context,
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -162,6 +162,9 @@ class _TopicDiaryScreenState extends State<TopicDiaryScreen> {
       isDismissible: false,
       builder: (_) => DiaryEditorTab(topic: _topic),
     );
+    if (!mounted) return;
+    _bindEntries();
+    setState(() {});
   }
 
   Future<void> _openSearch() async {

@@ -695,6 +695,142 @@ void main() {
     expect(await image.readAsBytes(), [1, 2, 3]);
   });
 
+  test('new device: wipe files then restore photo bytes from zip', () async {
+    final root = Directory('${tmp.path}/device_a');
+    await Directory('${root.path}/images').create(recursive: true);
+    const photoBytes = [0xFF, 0xD8, 0xFF, 0xE0, 10, 20, 30];
+    const avatarBytes = [0x89, 0x50, 0x4E, 0x47, 1, 2];
+    await File('${root.path}/images/photo.jpg').writeAsBytes(photoBytes);
+    await File('${root.path}/images/avatar.jpg').writeAsBytes(avatarBytes);
+    final storage = StorageService(documentsDir: root);
+    final service = BackupService(db: db, storage: storage);
+    final topic = (await db.getAllTopics()).firstWhere(
+      (t) => t.type == TopicType.diary,
+    );
+    await db.saveProfile(
+      const UserProfile(
+        name: 'A',
+        avatar: 'images/avatar.jpg',
+        themeId: 'taki_sky',
+        language: 'vi',
+      ),
+    );
+    await db.insertDiaryEntry(
+      entryOf(
+        id: 'with-photo',
+        topicId: topic.id,
+        created: DateTime(2026, 7, 1),
+        title: 'Has photo',
+        blocks: const [
+          DiaryBlock(
+            position: 0,
+            type: BlockType.photo,
+            content: 'images/photo.jpg',
+          ),
+        ],
+      ),
+    );
+    final zipBytes = await service.exportBytes();
+    final archive = ZipDecoder().decodeBytes(zipBytes);
+    expect(
+      archive.files.any((f) => f.name == 'images/photo.jpg'),
+      isTrue,
+    );
+    expect(
+      archive.files.firstWhere((f) => f.name == 'images/photo.jpg').content,
+      photoBytes,
+    );
+
+    await Directory('${root.path}/images').delete(recursive: true);
+    expect(await File('${root.path}/images/photo.jpg').exists(), isFalse);
+
+    final dest = Directory('${tmp.path}/device_b');
+    await dest.create();
+    final fresh = DatabaseService(
+      database: AppDatabase.withExecutor(NativeDatabase.memory()),
+    );
+    await fresh.init();
+    final result = await BackupService(
+      db: fresh,
+      storage: StorageService(documentsDir: dest),
+    ).importBytes(zipBytes);
+    expect(result.ok, isTrue);
+    final restored = (await fresh.getAllDiaryEntries()).singleWhere(
+      (e) => e.id == 'with-photo',
+    );
+    expect(restored.blocks.single.content, 'images/photo.jpg');
+    expect(
+      await File('${dest.path}/images/photo.jpg').readAsBytes(),
+      photoBytes,
+    );
+    expect(
+      await File('${dest.path}/images/avatar.jpg').readAsBytes(),
+      avatarBytes,
+    );
+    fresh.dispose();
+  });
+
+  test('additive merge keeps local photo A and restores photo B', () async {
+    final dest = Directory('${tmp.path}/keep_ab');
+    await Directory('${dest.path}/images').create(recursive: true);
+    const bytesA = [1, 1, 1, 1];
+    const bytesB = [2, 2, 2, 2];
+    await File('${dest.path}/images/a.jpg').writeAsBytes(bytesA);
+    final storage = StorageService(documentsDir: dest);
+    final local = (await db.getAllTopics()).first;
+    await db.insertDiaryEntry(
+      entryOf(
+        id: 'entry-a',
+        topicId: local.id,
+        created: DateTime(2026, 1, 1),
+        title: 'A',
+        blocks: const [
+          DiaryBlock(
+            position: 0,
+            type: BlockType.photo,
+            content: 'images/a.jpg',
+          ),
+        ],
+      ),
+    );
+    final bytes = zipPayload(
+      {
+        'format': 'mydiary-flutter',
+        'topics': [
+          {'id': 'book-b', 'title': 'Other', 'type': 'diary', 'sort_order': 6},
+        ],
+        'diaries': [
+          entryOf(
+            id: 'entry-b',
+            topicId: 'book-b',
+            created: DateTime(2026, 2, 1),
+            title: 'B',
+            blocks: const [
+              DiaryBlock(
+                position: 0,
+                type: BlockType.photo,
+                content: 'images/b.jpg',
+              ),
+            ],
+          ).toJson(),
+        ],
+      },
+      images: {'images/b.jpg': bytesB},
+    );
+    final importer = BackupService(db: db, storage: storage);
+    expect((await importer.importBytes(bytes)).ok, isTrue);
+    expect(await File('${dest.path}/images/a.jpg').readAsBytes(), bytesA);
+    expect(await File('${dest.path}/images/b.jpg').readAsBytes(), bytesB);
+    expect(
+      (await db.getDiaryEntry('entry-a'))!.blocks.single.content,
+      'images/a.jpg',
+    );
+    expect(
+      (await db.getDiaryEntry('entry-b'))!.blocks.single.content,
+      'images/b.jpg',
+    );
+  });
+
   test('warns when location address or coords present', () {
     final entries = [
       DiaryEntry(

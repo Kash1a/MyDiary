@@ -119,7 +119,7 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
     final entry = _entry;
     final topic = _topic;
     if (entry == null || topic == null) return;
-    showModalBottomSheet<bool>(
+    showModalBottomSheet<Object?>(
       context: context,
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -128,7 +128,15 @@ class _DiaryViewerScreenState extends State<DiaryViewerScreen> {
       isDismissible: false,
       builder: (_) => DiaryEditorTab(topic: topic, entry: entry),
     ).then((saved) {
-      if (saved == true && mounted) _load();
+      if (!mounted || saved == null || saved == false) return;
+      if (saved is DiaryEntry) {
+        setState(() {
+          _entry = saved;
+          _entryId = saved.id;
+          _loading = false;
+        });
+      }
+      _load();
     });
   }
 

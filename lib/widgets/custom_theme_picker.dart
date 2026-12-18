@@ -4,63 +4,81 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
-class CustomThemePicker extends StatelessWidget {
+class CustomThemePicker extends StatefulWidget {
   const CustomThemePicker({super.key});
 
   @override
+  State<CustomThemePicker> createState() => _CustomThemePickerState();
+}
+
+class _CustomThemePickerState extends State<CustomThemePicker> {
+  late double _hue;
+  late double _saturation;
+  late double _lightness;
+
+  Color get _previewColor =>
+      HSLColor.fromAHSL(1.0, _hue, _saturation, _lightness).toColor();
+
+  @override
+  void initState() {
+    super.initState();
+    final hsl = HSLColor.fromColor(context.read<AppTheme>().customSeed);
+    _hue = hsl.hue;
+    _saturation = hsl.saturation;
+    _lightness = hsl.lightness;
+  }
+
+  void _applyHslFromColor(Color color) {
+    final hsl = HSLColor.fromColor(color);
+    setState(() {
+      _hue = hsl.hue;
+      _saturation = hsl.saturation;
+      _lightness = hsl.lightness;
+    });
+    context.read<AppTheme>().setCustomSeed(_previewColor);
+  }
+
+  void _commitPreview() {
+    context.read<AppTheme>().setCustomSeed(_previewColor);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final theme = context.watch<AppTheme>();
     final l10n = AppLocalizations.of(context);
-    final hsl = HSLColor.fromColor(theme.customSeed);
+    final preview = _previewColor;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < AppTheme.customSeedPresets.length; i++)
-                ColorSwatchPicker(
-                  color: AppTheme.customSeedPresets[i],
-                  selected:
-                      AppTheme.customSeedPresets[i].toARGB32() ==
-                      theme.customSeed.toARGB32(),
-                  onTap: () => theme.setCustomSeed(AppTheme.customSeedPresets[i]),
-                ),
-            ],
+          PresetSwatchRow(
+            selectedArgb: preview.toARGB32(),
+            onSelect: _applyHslFromColor,
           ),
-          const SizedBox(height: 12),
-          HslSlider(
-            label: l10n.hueLabel,
-            value: hsl.hue,
-            max: 360,
-            onChanged: (v) => theme.setCustomSeed(hsl.withHue(v).toColor()),
+          const SizedBox(height: 22),
+          IndependentHslSliders(
+            value: HSLColor.fromAHSL(1.0, _hue, _saturation, _lightness),
+            onChanged: (hsl) {
+              setState(() {
+                _hue = hsl.hue;
+                _saturation = hsl.saturation;
+                _lightness = hsl.lightness;
+              });
+              _commitPreview();
+            },
           ),
-          HslSlider(
-            label: l10n.saturationLabel,
-            value: hsl.saturation,
-            max: 1,
-            onChanged: (v) =>
-                theme.setCustomSeed(hsl.withSaturation(v).toColor()),
-          ),
-          HslSlider(
-            label: l10n.lightnessLabel,
-            value: hsl.lightness,
-            max: 1,
-            onChanged: (v) =>
-                theme.setCustomSeed(hsl.withLightness(v).toColor()),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: theme.customSeed,
-                foregroundColor: AppTheme.onColor(theme.customSeed),
+                backgroundColor: preview,
+                foregroundColor: AppTheme.onColor(preview),
               ),
-              onPressed: () => Navigator.pop(context),
+              onPressed: () {
+                _commitPreview();
+                Navigator.pop(context);
+              },
               child: Text(l10n.applyLabel),
             ),
           ),
@@ -70,16 +88,69 @@ class CustomThemePicker extends StatelessWidget {
   }
 }
 
+class PresetSwatchRow extends StatelessWidget {
+  const PresetSwatchRow({
+    super.key,
+    required this.selectedArgb,
+    required this.onSelect,
+    this.swatchKeyPrefix,
+  });
+
+  final int selectedArgb;
+  final ValueChanged<Color> onSelect;
+  final String? swatchKeyPrefix;
+
+  static const _maxSwatchSize = 36.0;
+  static const _minSwatchSize = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final count = AppTheme.customSeedPresets.length;
+        final width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : _maxSwatchSize * count;
+        final size = (width / count)
+            .clamp(_minSwatchSize, _maxSwatchSize)
+            .toDouble();
+        return SizedBox(
+          width: double.infinity,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < count; i++)
+                ColorSwatchPicker(
+                  key: swatchKeyPrefix == null
+                      ? null
+                      : Key('$swatchKeyPrefix$i'),
+                  color: AppTheme.customSeedPresets[i],
+                  selected: AppTheme.customSeedPresets[i].toARGB32() ==
+                      selectedArgb,
+                  size: size,
+                  onTap: () => onSelect(AppTheme.customSeedPresets[i]),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class ColorSwatchPicker extends StatelessWidget {
-  const ColorSwatchPicker({super.key,
+  const ColorSwatchPicker({
+    super.key,
     required this.color,
     required this.selected,
     required this.onTap,
+    this.size = 36,
   });
 
   final Color color;
   final bool selected;
   final VoidCallback onTap;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -90,8 +161,8 @@ class ColorSwatchPicker extends StatelessWidget {
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: Container(
-          width: 36,
-          height: 36,
+          width: size,
+          height: size,
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
@@ -109,6 +180,51 @@ class ColorSwatchPicker extends StatelessWidget {
   }
 }
 
+class IndependentHslSliders extends StatelessWidget {
+  const IndependentHslSliders({super.key, required this.value, required this.onChanged});
+
+  static const satLightMin = 0.02;
+  static const satLightMax = 0.98;
+
+  final HSLColor value;
+  final ValueChanged<HSLColor> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        HslSlider(
+          key: const Key('hsl_slider_hue'),
+          label: l10n.hueLabel,
+          value: value.hue,
+          max: 360,
+          onChanged: (v) => onChanged(value.withHue(v)),
+        ),
+        const SizedBox(height: 10),
+        HslSlider(
+          key: const Key('hsl_slider_saturation'),
+          label: l10n.saturationLabel,
+          value: value.saturation,
+          min: satLightMin,
+          max: satLightMax,
+          onChanged: (v) => onChanged(value.withSaturation(v)),
+        ),
+        const SizedBox(height: 10),
+        HslSlider(
+          key: const Key('hsl_slider_lightness'),
+          label: l10n.lightnessLabel,
+          value: value.lightness,
+          min: satLightMin,
+          max: satLightMax,
+          onChanged: (v) => onChanged(value.withLightness(v)),
+        ),
+      ],
+    );
+  }
+}
+
 class HslSlider extends StatelessWidget {
   const HslSlider({
     super.key,
@@ -116,10 +232,12 @@ class HslSlider extends StatelessWidget {
     required this.value,
     required this.max,
     required this.onChanged,
+    this.min = 0,
   });
 
   final String label;
   final double value;
+  final double min;
   final double max;
   final ValueChanged<double> onChanged;
 
@@ -129,10 +247,17 @@ class HslSlider extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(fontFamily: AppTheme.fontFamily)),
-        Slider(
-          value: value.clamp(0, max),
-          max: max,
-          onChanged: (v) => onChanged(max > 1 ? v : v.clamp(0.02, 0.98)),
+        const SizedBox(height: 6),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackShape: const RoundedRectSliderTrackShape(),
+          ),
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            onChanged: onChanged,
+          ),
         ),
       ],
     );

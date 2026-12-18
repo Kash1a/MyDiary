@@ -295,6 +295,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 key: const Key('search_field'),
                 controller: _ctrl,
                 onChanged: _onChanged,
+                style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
                 decoration: InputDecoration(
                   hintText: AppLocalizations.of(context).searchHint,
                   prefixIcon: const Icon(Icons.search),

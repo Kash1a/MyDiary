@@ -333,29 +333,31 @@ class DatabaseService extends ChangeNotifier {
       return id;
     }
     final id = entry.id.isEmpty ? _uuid.v4() : entry.id;
-    await db
-        .into(db.diaries)
-        .insert(
-          db_drift.DiariesCompanion.insert(
-            id: id,
-            topicId: entry.topicId,
-            createdAt: entry.createdAt,
-            updatedAt: entry.updatedAt,
-            title: drift.Value(entry.title),
-            mood: drift.Value(moodToName(entry.mood)),
-            customMoodLabel: drift.Value(entry.customMoodLabel),
-            weatherCondition: drift.Value(entry.weather?.condition.name ?? ''),
-            weatherTempC: drift.Value(entry.weather?.temperatureC),
-            weatherSource: drift.Value(entry.weather?.source.name ?? 'manual'),
-            locationName: drift.Value(entry.location.name),
-            locationAddress: drift.Value(entry.location.address),
-            latitude: drift.Value(entry.location.latitude),
-            longitude: drift.Value(entry.location.longitude),
-            isBookmarked: drift.Value(entry.isBookmarked),
-            tags: drift.Value(_encodeTags(entry.tags)),
-          ),
-        );
-    await _replaceBlocks(id, entry.blocks);
+    await db.transaction(() async {
+      await db
+          .into(db.diaries)
+          .insert(
+            db_drift.DiariesCompanion.insert(
+              id: id,
+              topicId: entry.topicId,
+              createdAt: entry.createdAt,
+              updatedAt: entry.updatedAt,
+              title: drift.Value(entry.title),
+              mood: drift.Value(moodToName(entry.mood)),
+              customMoodLabel: drift.Value(entry.customMoodLabel),
+              weatherCondition: drift.Value(entry.weather?.condition.name ?? ''),
+              weatherTempC: drift.Value(entry.weather?.temperatureC),
+              weatherSource: drift.Value(entry.weather?.source.name ?? 'manual'),
+              locationName: drift.Value(entry.location.name),
+              locationAddress: drift.Value(entry.location.address),
+              latitude: drift.Value(entry.location.latitude),
+              longitude: drift.Value(entry.location.longitude),
+              isBookmarked: drift.Value(entry.isBookmarked),
+              tags: drift.Value(_encodeTags(entry.tags)),
+            ),
+          );
+      await _replaceBlocks(id, entry.blocks);
+    });
     await _publishWidgetCount();
     notifyListeners();
     return id;

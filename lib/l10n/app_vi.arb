@@ -210,5 +210,6 @@
     }
   },
   "resetAppConfirmWord": "XOA",
-  "deviceUnlockReason": "Xác nhận bằng khóa màn hình để đặt lại mã PIN ứng dụng"
+  "deviceUnlockReason": "Xác nhận bằng khóa màn hình để đặt lại mã PIN ứng dụng",
+  "iosAddToHomeHint": "Chia sẻ → Thêm vào Màn hình chính để cài My Diary"
 }

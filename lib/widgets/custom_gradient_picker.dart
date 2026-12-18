@@ -21,18 +21,28 @@ class CustomGradientPicker extends StatefulWidget {
 }
 
 class _CustomGradientPickerState extends State<CustomGradientPicker> {
-  late Color _start = widget.start;
-  late Color _end = widget.end;
+  late HSLColor _hsl1;
+  late HSLColor _hsl2;
   bool _editingStart = true;
 
-  Color get _active => _editingStart ? _start : _end;
+  @override
+  void initState() {
+    super.initState();
+    _hsl1 = HSLColor.fromColor(widget.start);
+    _hsl2 = HSLColor.fromColor(widget.end);
+  }
 
-  void _setActive(Color color) {
+  HSLColor get _active => _editingStart ? _hsl1 : _hsl2;
+
+  Color get _startColor => _hsl1.toColor();
+  Color get _endColor => _hsl2.toColor();
+
+  void _setActive(HSLColor hsl) {
     setState(() {
       if (_editingStart) {
-        _start = color;
+        _hsl1 = hsl;
       } else {
-        _end = color;
+        _hsl2 = hsl;
       }
     });
   }
@@ -40,7 +50,6 @@ class _CustomGradientPickerState extends State<CustomGradientPicker> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final hsl = HSLColor.fromColor(_active);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
@@ -55,7 +64,7 @@ class _CustomGradientPickerState extends State<CustomGradientPicker> {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [_start, _end],
+                  colors: [_startColor, _endColor],
                 ),
               ),
               child: Center(child: Text(l10n.backgroundPreview)),
@@ -67,24 +76,25 @@ class _CustomGradientPickerState extends State<CustomGradientPicker> {
               Expanded(
                 child: _StopChip(
                   label: l10n.gradientColorStart,
-                  color: _start,
+                  color: _startColor,
                   selected: _editingStart,
                   onTap: () => setState(() => _editingStart = true),
                 ),
               ),
               IconButton(
+                key: const Key('gradient_swap'),
                 tooltip: l10n.gradientSwap,
                 onPressed: () => setState(() {
-                  final previous = _start;
-                  _start = _end;
-                  _end = previous;
+                  final previous = _hsl1;
+                  _hsl1 = _hsl2;
+                  _hsl2 = previous;
                 }),
                 icon: const Icon(Icons.swap_horiz),
               ),
               Expanded(
                 child: _StopChip(
                   label: l10n.gradientColorEnd,
-                  color: _end,
+                  color: _endColor,
                   selected: !_editingStart,
                   onTap: () => setState(() => _editingStart = false),
                 ),
@@ -92,46 +102,22 @@ class _CustomGradientPickerState extends State<CustomGradientPicker> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < AppTheme.customSeedPresets.length; i++)
-                ColorSwatchPicker(
-                  key: Key('gradient_color_preset_$i'),
-                  color: AppTheme.customSeedPresets[i],
-                  selected:
-                      AppTheme.customSeedPresets[i].toARGB32() ==
-                      _active.toARGB32(),
-                  onTap: () => _setActive(AppTheme.customSeedPresets[i]),
-                ),
-            ],
+          PresetSwatchRow(
+            selectedArgb: _active.toColor().toARGB32(),
+            onSelect: (color) => _setActive(HSLColor.fromColor(color)),
+            swatchKeyPrefix: 'gradient_color_preset_',
           ),
           const SizedBox(height: 12),
-          HslSlider(
-            label: l10n.hueLabel,
-            value: hsl.hue,
-            max: 360,
-            onChanged: (v) => _setActive(hsl.withHue(v).toColor()),
-          ),
-          HslSlider(
-            label: l10n.saturationLabel,
-            value: hsl.saturation,
-            max: 1,
-            onChanged: (v) => _setActive(hsl.withSaturation(v).toColor()),
-          ),
-          HslSlider(
-            label: l10n.lightnessLabel,
-            value: hsl.lightness,
-            max: 1,
-            onChanged: (v) => _setActive(hsl.withLightness(v).toColor()),
+          IndependentHslSliders(
+            value: _active,
+            onChanged: _setActive,
           ),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
               onPressed: () {
-                widget.onApply(_start, _end);
+                widget.onApply(_startColor, _endColor);
                 Navigator.pop(context);
               },
               child: Text(l10n.applyLabel),

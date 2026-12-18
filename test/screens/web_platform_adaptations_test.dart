@@ -149,4 +149,28 @@ void main() {
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
   });
+
+  testWidgets('LockScreen can show forgot PIN without lockout', (tester) async {
+    final auth = AuthService(
+      store: MemoryAuthStore(),
+      pbkdf2Iterations: 100,
+      supportsBiometric: false,
+      deviceSupportedFn: () async => false,
+    );
+    await auth.setPin('1234');
+    await tester.pumpWidget(
+      Provider<AuthService>.value(
+        value: auth,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: LockScreen(onUnlocked: () {}, showForgotPin: true),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('forgot_pin')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('forgot_pin')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('no_device_lock_dialog')), findsOneWidget);
+  });
 }

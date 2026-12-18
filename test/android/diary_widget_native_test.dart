@@ -37,6 +37,11 @@ void main() {
       'android/app/src/main/kotlin/com/mydiary/my_diary/DiaryWidgetProvider.kt',
     ).readAsStringSync();
     expect(kt, contains('GradientDrawable'));
+    expect(kt, contains('widgetAccentColor'));
+    expect(kt, contains('widgetOnAccentColor'));
+    expect(kt, contains('widgetBgColor'));
+    expect(kt, contains('widgetTextColor'));
+    expect(kt, contains('widgetSubtextColor'));
     expect(kt, contains('widget_bg_start'));
     expect(kt, contains('setImageViewBitmap'));
     expect(kt, contains('setColorFilter'));

@@ -82,12 +82,8 @@ class MoodWeatherBar extends StatelessWidget {
                     ? Theme.of(context).colorScheme.primary
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 onPressed: () async {
-                  if (mood == item.$1) {
-                    onMoodChanged(null);
-                    return;
-                  }
                   if (item.$1 == Mood.custom) {
-                    final label = await showDialog<String>(
+                    final confirmed = await showDialog<String>(
                       context: context,
                       builder: (ctx) {
                         final ctrl = TextEditingController(
@@ -98,24 +94,45 @@ class MoodWeatherBar extends StatelessWidget {
                           content: TextField(
                             key: const Key('custom_mood_field'),
                             controller: ctrl,
+                            autofocus: true,
+                            style: TextStyle(
+                              fontSize: AppTheme.inputFontSize(16),
+                            ),
                             decoration: InputDecoration(
                               hintText: l10n.customMoodHint,
                             ),
                           ),
                           actions: [
                             TextButton(
-                              onPressed: () => Navigator.pop(ctx, ctrl.text),
+                              onPressed: () => Navigator.pop(ctx),
+                              child: Text(l10n.cancelLabel),
+                            ),
+                            TextButton(
+                              key: const Key('custom_mood_ok'),
+                              onPressed: () =>
+                                  Navigator.pop(ctx, ctrl.text),
                               child: Text(l10n.okLabel),
                             ),
                           ],
                         );
                       },
                     );
-                    onMoodChanged(Mood.custom);
-                    if (label != null) onCustomMoodLabelChanged?.call(label);
-                  } else {
-                    onMoodChanged(item.$1);
+                    if (confirmed == null) return;
+                    final trimmed = confirmed.trim();
+                    if (trimmed.isNotEmpty) {
+                      onMoodChanged(Mood.custom);
+                      onCustomMoodLabelChanged?.call(trimmed);
+                    } else {
+                      onCustomMoodLabelChanged?.call('');
+                      onMoodChanged(null);
+                    }
+                    return;
                   }
+                  if (mood == item.$1) {
+                    onMoodChanged(null);
+                    return;
+                  }
+                  onMoodChanged(item.$1);
                 },
                 icon: Icon(item.$3),
               ),

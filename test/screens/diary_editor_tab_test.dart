@@ -491,6 +491,29 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('save with title and body is readable immediately', (tester) async {
+    await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic)));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Kỷ niệm mới',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nội dung...'),
+      'Nội dung tức thì',
+    );
+    final saved = Completer<void>();
+    db.addListener(() {
+      if (!saved.isCompleted) saved.complete();
+    });
+    await tester.tap(find.byTooltip('Lưu').first);
+    await waitForSave(tester, saved.future);
+    final entries = await db.getAllDiaryEntries();
+    expect(entries.single.title, 'Kỷ niệm mới');
+    expect(entries.single.blocks.single.content, 'Nội dung tức thì');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('blank title and body do not create entry or draft', (
     tester,
   ) async {
@@ -828,7 +851,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('custom mood with empty label saves as custom', (tester) async {
+  testWidgets('custom mood empty OK does not select custom', (tester) async {
     await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -850,9 +873,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byKey(const Key('custom_mood_field')), '');
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.byKey(const Key('custom_mood_ok')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    expect(find.widgetWithText(InputChip, 'Tùy chọn'), findsNothing);
     await tester.tapAt(const Offset(20, 20));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -866,10 +890,123 @@ void main() {
     await waitForSave(tester, saved.future);
 
     final entries = await db.watchDiaryEntries(topic.id).first;
-    expect(entries.first.mood, Mood.custom);
+    expect(entries.first.mood, isNull);
     expect(entries.first.customMoodLabel, '');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('editing existing entry does not leak into new-entry draft', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 3, 4);
+    final entry = DiaryEntry(
+      id: 'leak-1',
+      topicId: topic.id,
+      createdAt: now,
+      updatedAt: now,
+      title: 'Bài cũ',
+      location: const Location(name: ''),
+      blocks: const [
+        DiaryBlock(position: 0, type: BlockType.text, content: 'Nội dung cũ'),
+      ],
+    );
+    await openEditorOnRoute(tester, entry: entry);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Bài cũ sửa',
+    );
+    await tester.tap(find.byTooltip('Đóng').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('discard_changes_action')));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('draft_${topic.id}'), isNull);
+    await openEditorOnRoute(tester);
+    expect(find.text('Bài cũ'), findsNothing);
+    expect(find.text('Bài cũ sửa'), findsNothing);
+    expect(find.text('Nội dung cũ'), findsNothing);
+  });
+
+  testWidgets('saving a new entry leaves the next composer blank', (
+    tester,
+  ) async {
+    await openEditorOnRoute(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Bài mới',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nội dung...'),
+      'Nội dung mới',
+    );
+    final saved = Completer<void>();
+    db.addListener(() {
+      if (!saved.isCompleted) saved.complete();
+    });
+    await tester.tap(find.byTooltip('Lưu').first);
+    await waitForSave(tester, saved.future);
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('draft_${topic.id}'), isNull);
+    await openEditorOnRoute(tester);
+    expect(find.text('Bài mới'), findsNothing);
+    expect(find.text('Nội dung mới'), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Tiêu đề').first)
+          .controller!
+          .text,
+      isEmpty,
+    );
+  });
+
+  testWidgets('custom mood dialog confirms, dismisses, and clears', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(DiaryEditorTab(topic: topic)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tâm trạng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mood_custom')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('custom_mood_field')), findsOneWidget);
+    expect(find.widgetWithText(InputChip, 'Tùy chọn'), findsNothing);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('custom_mood_field')), findsNothing);
+    expect(find.widgetWithText(InputChip, 'Tùy chọn'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('mood_custom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('custom_mood_field')),
+      'Bình yên',
+    );
+    await tester.tap(find.byKey(const Key('custom_mood_ok')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'Bình yên'), findsOneWidget);
+    expect(find.widgetWithText(InputChip, 'Tùy chọn'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('mood_custom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('custom_mood_field')),
+      'Đổi nhãn',
+    );
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'Bình yên'), findsOneWidget);
+    expect(find.widgetWithText(InputChip, 'Đổi nhãn'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('mood_custom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('custom_mood_field')), '');
+    await tester.tap(find.byKey(const Key('custom_mood_ok')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'Bình yên'), findsNothing);
+    expect(find.widgetWithText(InputChip, 'Tùy chọn'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('save persists quoted tag with comma as one tag', (tester) async {

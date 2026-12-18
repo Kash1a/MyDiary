@@ -155,6 +155,78 @@ void main() {
     expect(prefs.getInt(DiaryWidgetService.actionFgKey), palette.actionFg);
   });
 
+  test('palette uses exact HSL ARGB, not ColorScheme.fromSeed', () {
+    const hue = 240.0;
+    final vivid = HSLColor.fromAHSL(1, hue, 1.0, 0.45).toColor();
+    final washed = HSLColor.fromAHSL(1, hue, 0.25, 0.45).toColor();
+    final bright = HSLColor.fromAHSL(1, hue, 1.0, 0.92).toColor();
+    final dark = HSLColor.fromAHSL(1, hue, 1.0, 0.18).toColor();
+
+    final vividPalette = DiaryWidgetService.paletteFrom(
+      accent: vivid,
+      isDark: false,
+    );
+    final washedPalette = DiaryWidgetService.paletteFrom(
+      accent: washed,
+      isDark: false,
+    );
+    expect(vividPalette.widgetAccentColor, vivid.toARGB32());
+    expect(washedPalette.widgetAccentColor, washed.toARGB32());
+    expect(
+      vividPalette.widgetAccentColor,
+      isNot(washedPalette.widgetAccentColor),
+    );
+
+    final seedPrimary = ColorScheme.fromSeed(seedColor: vivid).primary;
+    expect(vividPalette.widgetAccentColor, isNot(seedPrimary.toARGB32()));
+
+    final brightPalette = DiaryWidgetService.paletteFrom(
+      accent: bright,
+      isDark: false,
+    );
+    final darkPalette = DiaryWidgetService.paletteFrom(
+      accent: dark,
+      isDark: false,
+    );
+    expect(bright.computeLuminance(), greaterThan(0.5));
+    expect(dark.computeLuminance(), lessThan(0.5));
+    expect(brightPalette.widgetOnAccentColor, const Color(0xFF1A222B).toARGB32());
+    expect(darkPalette.widgetOnAccentColor, const Color(0xFFFFFFFF).toARGB32());
+  });
+
+  test('palette bg follows dark mode and solid pastel background', () {
+    const accent = Color(0xFF00AAFF);
+    final light = DiaryWidgetService.paletteFrom(accent: accent, isDark: false);
+    final dark = DiaryWidgetService.paletteFrom(accent: accent, isDark: true);
+    expect(Color(light.widgetBgColor).computeLuminance(), greaterThan(0.5));
+    expect(Color(dark.widgetBgColor).computeLuminance(), lessThan(0.5));
+
+    const pastel = Color(0xFFFFF2E8);
+    final solid = DiaryWidgetService.paletteFrom(
+      accent: accent,
+      isDark: false,
+      surface: pastel,
+    );
+    expect(solid.widgetBgColor, pastel.toARGB32());
+    expect(Color(solid.widgetTextColor).computeLuminance(), lessThan(0.5));
+  });
+
+  test('publishAppearance stores five widget ARGB keys', () async {
+    SharedPreferences.setMockInitialValues({});
+    const accent = Color(0xFF00CC55);
+    await DiaryWidgetService().publishAppearance(accent: accent, isDark: false);
+    final prefs = await SharedPreferences.getInstance();
+    final palette = DiaryWidgetService.paletteFrom(
+      accent: accent,
+      isDark: false,
+    );
+    expect(prefs.getInt(DiaryWidgetService.accentColorKey), palette.widgetAccentColor);
+    expect(prefs.getInt(DiaryWidgetService.onAccentColorKey), palette.widgetOnAccentColor);
+    expect(prefs.getInt(DiaryWidgetService.bgColorKey), palette.widgetBgColor);
+    expect(prefs.getInt(DiaryWidgetService.textColorKey), palette.widgetTextColor);
+    expect(prefs.getInt(DiaryWidgetService.subtextColorKey), palette.widgetSubtextColor);
+  });
+
   test('isNewEntryDeepLink matches mydiary://new-entry', () {
     expect(
       DiaryWidgetService.isNewEntryDeepLink('mydiary://new-entry'),

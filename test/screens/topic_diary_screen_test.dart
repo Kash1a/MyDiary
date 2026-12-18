@@ -15,7 +15,9 @@ import 'package:my_diary/models/diary_entry.dart';
 import 'package:my_diary/models/topic.dart';
 import 'package:my_diary/screens/calendar_tab.dart';
 import 'package:my_diary/screens/topic_diary_screen.dart';
+import 'package:my_diary/screens/diary_viewer_screen.dart';
 import 'package:my_diary/services/auth_service.dart';
+import 'package:my_diary/services/context_service.dart';
 import 'package:my_diary/services/database.dart' show AppDatabase;
 import 'package:my_diary/services/database_service.dart';
 import 'package:my_diary/theme/app_theme.dart';
@@ -907,6 +909,67 @@ void main() {
     expect(find.text('No diary on this day'), findsNothing);
     expect(find.byKey(const Key('day_filter_chip')), findsNothing);
     expect(find.text('Marked'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('new diary body shows on timeline immediately after save', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final db = DatabaseService(
+      database: AppDatabase.withExecutor(NativeDatabase.memory()),
+    );
+    addTearDown(db.dispose);
+    await tester.runAsync(db.init);
+    final topic = (await tester.runAsync(db.getAllTopics))!.first;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppTheme>.value(value: AppTheme()),
+          ChangeNotifierProvider<DatabaseService>.value(value: db),
+          Provider<ContextService>.value(
+            value: ContextService(positionProvider: () async => null),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('vi'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TopicDiaryScreen(topic: topic),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nhật ký mới'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tiêu đề').first,
+      'Bài mới',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nội dung...'),
+      'Hiện ngay',
+    );
+    final saved = Completer<void>();
+    db.addListener(() {
+      if (!saved.isCompleted) saved.complete();
+    });
+    await tester.tap(find.byTooltip('Lưu').first);
+    await tester.runAsync(() async {
+      for (var i = 0; i < 100 && !saved.isCompleted; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(saved.isCompleted, isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('Bài mới'), findsOneWidget);
+    expect(find.text('Hiện ngay'), findsOneWidget);
+    await tester.tap(find.text('Bài mới'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DiaryViewerScreen), findsOneWidget);
+    expect(find.text('Hiện ngay'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });

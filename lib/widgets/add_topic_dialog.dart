@@ -56,6 +56,7 @@ class _AddTopicDialogState extends State<AddTopicDialog> {
             key: const Key('add_topic_title'),
             controller: _title,
             autofocus: true,
+            style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
             decoration: InputDecoration(labelText: l10n.nameLabel),
           ),
         ],

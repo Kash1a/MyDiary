@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
 
 class PasskeySettingsTile extends StatefulWidget {
   const PasskeySettingsTile({super.key, required this.auth});
@@ -34,6 +35,7 @@ class _PasskeySettingsTileState extends State<PasskeySettingsTile> {
           onChanged: (value) => enteredPin = value,
           obscureText: true,
           keyboardType: TextInputType.number,
+          style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
           decoration: const InputDecoration(labelText: 'Xác nhận PIN hiện tại'),
         ),
         actions: [

@@ -5,6 +5,7 @@ import 'package:my_diary/services/backup_service.dart';
 import 'package:my_diary/services/database.dart' show AppDatabase;
 import 'package:my_diary/services/database_service.dart';
 import 'package:my_diary/services/storage_service.dart';
+import 'package:my_diary/platform/web_share.dart';
 import 'package:my_diary/services/web_file_service.dart';
 import 'package:my_diary/models/diary_block.dart';
 import 'package:my_diary/models/diary_entry.dart';
@@ -28,6 +29,10 @@ void main() {
   test('pickImportFile returns null when cancelled', () async {
     final svc = WebFileService(picker: () async => null);
     expect(await svc.pickImportFile(), isNull);
+  });
+
+  test('saveExportFile falls back to download when share is unsupported', () async {
+    expect(await shareBackupFile(Uint8List.fromList([1]), 'a.zip'), isFalse);
   });
 
   test('saveExportFile invokes saver with suggested name', () async {

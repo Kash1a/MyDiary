@@ -152,6 +152,7 @@ class _BlockTextFieldState extends State<_BlockTextField> {
       controller: _ctrl,
       focusNode: widget.focusNode,
       textAlign: TextAlign.start,
+      style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
       decoration: InputDecoration(
         hintText: AppLocalizations.of(context).bodyHint,
         border: InputBorder.none,

@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
-import 'web_file_download.dart'
-    if (dart.library.js_interop) 'web_file_download_web.dart';
+import '../platform/web_download.dart';
+import '../platform/web_share.dart';
 
 class PickedBackupFile {
   const PickedBackupFile({required this.name, required this.bytes});
@@ -12,7 +12,7 @@ class PickedBackupFile {
   final Uint8List bytes;
 }
 
-/// Web-safe pick (file input) and save (blob + anchor download).
+/// Web-safe pick (file input) and save (share API, else blob download).
 class WebFileService {
   WebFileService({this.picker, this.saver});
 
@@ -34,6 +34,8 @@ class WebFileService {
       await saver!(bytes, suggestedName);
       return;
     }
+    final shared = await shareBackupFile(bytes, suggestedName);
+    if (shared) return;
     await downloadBytes(bytes, suggestedName);
   }
 }

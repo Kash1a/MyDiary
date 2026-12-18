@@ -140,6 +140,7 @@ class _HomeTopicsScreenState extends State<HomeTopicsScreen> {
                 padding: const EdgeInsets.all(8),
                 child: TextField(
                   onChanged: (value) => setState(() => _filter = value),
+                  style: TextStyle(fontSize: AppTheme.inputFontSize(16)),
                   decoration: InputDecoration(
                     hintText: l10n.searchTopics,
                     prefixIcon: const Icon(Icons.search),

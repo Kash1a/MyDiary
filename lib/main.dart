@@ -15,8 +15,11 @@ import 'services/context_service.dart';
 import 'services/database_service.dart';
 import 'services/web_storage_service.dart';
 import 'theme/app_theme.dart';
+import 'platform/browser_chrome.dart';
+import 'widgets/ios_home_banner.dart';
 import 'widgets/offline_indicator.dart';
 import 'widgets/pwa_install_banner.dart';
+import 'widgets/web_app_frame.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -130,9 +133,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         ChangeNotifierProvider<PwaUxState>.value(value: _pwaUx),
       ],
       child: Consumer<AppTheme>(
-        builder: (context, appTheme, _) => MaterialApp(
+        builder: (context, appTheme, _) {
+          final isDark = appTheme.mode == ThemeMode.dark;
+          final themeColor = isDark
+              ? appTheme.darkTheme.colorScheme.surface
+              : appTheme.accent;
+          setBrowserThemeColor(
+            '#${(themeColor.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+          );
+          return MaterialApp(
           title: 'My Diary',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const AppScrollBehavior(),
           themeAnimationDuration:
               (appTheme.reduceMotion ||
                   (MediaQuery.maybeOf(context)?.disableAnimations ??
@@ -157,32 +169,35 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     appTheme.reduceMotion ||
                     MediaQuery.disableAnimationsOf(context),
               ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ExcludeFocus(
-                    excluding: _checkingLock || _locked,
-                    child: ExcludeSemantics(
+              child: WebAppFrame(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ExcludeFocus(
                       excluding: _checkingLock || _locked,
-                      child: Column(
-                        children: [
-                          const PWAInstallBanner(),
-                          const OfflineIndicator(),
-                          Expanded(child: child ?? const SizedBox.shrink()),
-                        ],
+                      child: ExcludeSemantics(
+                        excluding: _checkingLock || _locked,
+                        child: Column(
+                          children: [
+                            const PWAInstallBanner(),
+                            const IosHomeBanner(),
+                            const OfflineIndicator(),
+                            Expanded(child: child ?? const SizedBox.shrink()),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  if (_checkingLock)
-                    const ColoredBox(
-                      key: Key('lock_checking'),
-                      color: Colors.black,
-                    )
-                  else if (_locked)
-                    LockScreen(
-                      onUnlocked: () => setState(() => _locked = false),
-                    ),
-                ],
+                    if (_checkingLock)
+                      const ColoredBox(
+                        key: Key('lock_checking'),
+                        color: Colors.black,
+                      )
+                    else if (_locked)
+                      LockScreen(
+                        onUnlocked: () => setState(() => _locked = false),
+                      ),
+                  ],
+                ),
               ),
             );
           },
@@ -199,7 +214,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                           PwaShortcut.search,
                 )
               : const OobeScreen(),
-        ),
+        );
+        },
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,6 +52,9 @@ class AppTheme extends ChangeNotifier {
   static const double diaryHeaderHorizontalPadding = 16;
   static const String fontFamily = 'M PLUS Rounded 1c';
 
+  static double inputFontSize(double size) =>
+      kIsWeb && size < 16 ? 16 : size;
+
   static const List<String> themeIds = ['taki_sky', 'mitsuha_coral', 'custom'];
   static const Color defaultCustomSeed = Color(0xFF5B8DEF);
   static const List<Color> customSeedPresets = [
@@ -78,6 +82,35 @@ class AppTheme extends ChangeNotifier {
     notifyListeners();
     final sp = await SharedPreferences.getInstance();
     await sp.setString('appearance_config', value.encode());
+    await _publishWidgetAppearance();
+  }
+
+  (Color, Color)? get widgetSurfaceColors {
+    final bg = appearance.background;
+    switch (bg.type) {
+      case BackgroundType.solid:
+        final color =
+            backgroundColors[bg.preset % backgroundColors.length];
+        return (color, color);
+      case BackgroundType.gradient:
+        final colors = bg.preset == backgroundGradients.length
+            ? [Color(bg.gradientStart), Color(bg.gradientEnd)]
+            : backgroundGradients[bg.preset % backgroundGradients.length];
+        return (colors.first, colors.last);
+      case BackgroundType.theme:
+      case BackgroundType.image:
+        return null;
+    }
+  }
+
+  Future<void> _publishWidgetAppearance() {
+    final surface = widgetSurfaceColors;
+    return DiaryWidgetService().publishAppearance(
+      accent: accent,
+      isDark: mode == ThemeMode.dark,
+      surface: surface?.$1,
+      surfaceEnd: surface?.$2,
+    );
   }
 
   // Calendar transition tokens.
@@ -148,12 +181,7 @@ class AppTheme extends ChangeNotifier {
       mode = ThemeMode.light;
     }
     notifyListeners();
-    unawaited(
-      DiaryWidgetService().publishAppearance(
-        accent: accent,
-        isDark: mode == ThemeMode.dark,
-      ),
-    );
+    unawaited(_publishWidgetAppearance());
   }
 
   void setThemeId(String id) {
@@ -165,10 +193,7 @@ class AppTheme extends ChangeNotifier {
     notifyListeners();
     SharedPreferences.getInstance().then((sp) async {
       await sp.setString('theme_id', id);
-      await DiaryWidgetService().publishAppearance(
-        accent: accent,
-        isDark: mode == ThemeMode.dark,
-      );
+      await _publishWidgetAppearance();
     });
   }
 
@@ -181,10 +206,7 @@ class AppTheme extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     await sp.setInt('custom_seed_argb', color.toARGB32());
     await sp.setString('theme_id', 'custom');
-    await DiaryWidgetService().publishAppearance(
-        accent: accent,
-        isDark: mode == ThemeMode.dark,
-      );
+    await _publishWidgetAppearance();
   }
 
   void setLanguage(String code) {
@@ -212,10 +234,7 @@ class AppTheme extends ChangeNotifier {
         'theme_mode',
         mode == ThemeMode.dark ? 'dark' : 'light',
       );
-      await DiaryWidgetService().publishAppearance(
-        accent: accent,
-        isDark: mode == ThemeMode.dark,
-      );
+      await _publishWidgetAppearance();
     });
   }
 
