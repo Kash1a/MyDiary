@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_diary/main.dart';
 import 'package:my_diary/screens/lock_screen.dart';
+import 'package:my_diary/services/app_lock_guard.dart';
 import 'package:my_diary/services/auth_service.dart';
 import 'package:my_diary/services/database.dart';
 import 'package:my_diary/services/database_service.dart';
@@ -23,10 +24,14 @@ class DelayedAuth extends AuthService {
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await AppLockGuard.resetForTest();
+  });
+
   testWidgets('checking PIN hides app and lock covers pushed routes', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
     final db = DatabaseService(
       database: AppDatabase.withExecutor(NativeDatabase.memory()),
     );
@@ -60,10 +65,8 @@ void main() {
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.context?.widget, isNotNull);
     auth.pinSet = true;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.pump();
-    expect(find.byType(LockScreen), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
     await tester.pump();
     expect(find.byType(LockScreen), findsOneWidget);
     expect(
@@ -88,6 +91,80 @@ void main() {
       lockRect.contains(tester.getCenter(find.text('Private page'))),
       isTrue,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'valid cold-start bypass unlocks once, then normal startup locks',
+    (tester) async {
+      final db = DatabaseService(
+        database: AppDatabase.withExecutor(NativeDatabase.memory()),
+      );
+      await tester.runAsync(() => db.init());
+      addTearDown(db.dispose);
+
+      final auth = DelayedAuth()..pinSet = true;
+      auth.result.complete(true);
+      expect(await AppLockGuard.consumeStartupBypassIfValid(), isFalse);
+      await AppLockGuard.runSuppressed(() async {});
+      final startupBypass = await AppLockGuard.consumeStartupBypassIfValid();
+      await AppLockGuard.resetForTest();
+
+      await tester.pumpWidget(
+        MyApp(
+          db: db,
+          theme: AppTheme(),
+          oobeComplete: false,
+          auth: auth,
+          startupBypass: startupBypass,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MyApp(
+          db: db,
+          theme: AppTheme(),
+          oobeComplete: false,
+          auth: auth,
+          startupBypass: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('slow resumed after picker grace does not show PIN', (
+    tester,
+  ) async {
+    final db = DatabaseService(
+      database: AppDatabase.withExecutor(NativeDatabase.memory()),
+    );
+    await tester.runAsync(() => db.init());
+    addTearDown(db.dispose);
+    final auth = DelayedAuth();
+    auth.result.complete(false);
+    await tester.pumpWidget(
+      MyApp(db: db, theme: AppTheme(), oobeComplete: false, auth: auth),
+    );
+    await tester.pumpAndSettle();
+    auth.pinSet = true;
+
+    final pickerAction = AppLockGuard.runSuppressed(() async {});
+    await pickerAction;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1500)),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    expect(find.byType(LockScreen), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

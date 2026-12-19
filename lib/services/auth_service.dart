@@ -8,6 +8,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:pointycastle/export.dart';
 
 import 'web_auth_service.dart';
+import 'app_lock_guard.dart';
 
 abstract class AuthStore {
   Future<String?> read(String key);
@@ -106,36 +107,14 @@ class AuthService {
   int? _lockoutUntilEpochMs;
   int _biometricFails = 0;
   int? _pinLength;
-  final Set<_LockSuppressionToken> _lockSuppressionTokens = {};
-
-  int get lockSuppressionCount => _lockSuppressionTokens.length;
-  bool get isLockSuppressed => _lockSuppressionTokens.isNotEmpty;
+  int get lockSuppressionCount => AppLockGuard.activeCount;
+  bool get isLockSuppressed => AppLockGuard.isActive;
 
   Future<T> runWithLockSuppressed<T>(
     Future<T> Function() action, {
     Duration suppressionDelay = const Duration(milliseconds: 650),
     Duration maxSuppressionDuration = const Duration(minutes: 5),
-  }) async {
-    final token = _LockSuppressionToken();
-    _lockSuppressionTokens.add(token);
-    token.expiry = Timer(maxSuppressionDuration, () {
-      _lockSuppressionTokens.remove(token);
-    });
-    try {
-      return await action();
-    } finally {
-      token.expiry?.cancel();
-      if (suppressionDelay == Duration.zero) {
-        _lockSuppressionTokens.remove(token);
-      } else {
-        unawaited(
-          Future<void>.delayed(suppressionDelay, () {
-            _lockSuppressionTokens.remove(token);
-          }),
-        );
-      }
-    }
-  }
+  }) => AppLockGuard.runSuppressed(action);
 
   Future<void> init() async {
     _pinLength = int.tryParse(await _store.read(_lenKey) ?? '');
@@ -386,8 +365,4 @@ class AuthService {
     }
     return diff == 0;
   }
-}
-
-class _LockSuppressionToken {
-  Timer? expiry;
 }

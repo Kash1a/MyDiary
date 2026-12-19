@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../services/auth_service.dart';
+import '../services/app_lock_guard.dart';
 import '../services/backup_service.dart';
 import '../services/database_service.dart';
 import '../services/web_file_service.dart';
@@ -116,17 +117,17 @@ class _BackupScreenState extends State<BackupScreen> {
       final svc = _svc();
       final Uint8List bytes;
       if (kIsWeb) {
-        final picked = await (context.read<AuthService?>() ?? AuthService())
-            .runWithLockSuppressed(() => WebFileService().pickImportFile());
+        final picked = await AppLockGuard.runSuppressed(
+          () => WebFileService().pickImportFile(),
+        );
         if (picked == null) return;
         bytes = picked.bytes;
       } else {
-        final picked = await (context.read<AuthService?>() ?? AuthService())
-            .runWithLockSuppressed(
-              () => FilePicker.pickFile(type: FileType.any),
-            );
+        final picked = await AppLockGuard.runSuppressed(
+          () => FilePicker.pickFile(type: FileType.any),
+        );
         if (picked == null) return;
-        bytes = await picked.readAsBytes();
+        bytes = await AppLockGuard.runSuppressed(picked.readAsBytes);
       }
       final result = await svc.importBytes(bytes, password: password);
       if (!mounted) return;

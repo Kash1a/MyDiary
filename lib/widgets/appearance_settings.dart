@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/appearance_config.dart';
-import '../services/auth_service.dart';
+import '../services/app_lock_guard.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import 'appearance_background.dart';
@@ -19,18 +19,18 @@ class AppearanceSettings extends StatelessWidget {
     final theme = context.read<AppTheme>();
     final l10n = AppLocalizations.of(context);
     try {
-      final image = await (context.read<AuthService?>() ?? AuthService())
-          .runWithLockSuppressed(
-            () => ImagePicker().pickImage(
-              source: ImageSource.gallery,
-              requestFullMetadata: false,
-            ),
-          );
-      if (image == null) return;
-      final path = await StorageService().saveImageBytes(
-        await image.readAsBytes(),
-        p.extension(image.name),
-      );
+      final path = await AppLockGuard.runSuppressed(() async {
+        final image = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          requestFullMetadata: false,
+        );
+        if (image == null) return null;
+        return StorageService().saveImageBytes(
+          await image.readAsBytes(),
+          p.extension(image.name),
+        );
+      });
+      if (path == null) return;
       await theme.setAppearance(
         AppearanceConfig(
           background: theme.appearance.background.copyWith(

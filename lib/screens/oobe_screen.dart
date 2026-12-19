@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/user_profile.dart';
-import '../services/auth_service.dart';
+import '../services/app_lock_guard.dart';
 import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
@@ -43,15 +43,18 @@ class _OobeScreenState extends State<OobeScreen> {
 
   Future<void> _pick(bool avatar, ImageSource source) async {
     try {
-      final file = await (context.read<AuthService?>() ?? AuthService())
-          .runWithLockSuppressed(
-            () => _picker.pickImage(source: source, requestFullMetadata: false),
-          );
-      if (file == null) return;
-      final path = await _storage.saveImageBytes(
-        await file.readAsBytes(),
-        file.name.contains('.') ? '.${file.name.split('.').last}' : '.jpg',
-      );
+      final path = await AppLockGuard.runSuppressed(() async {
+        final file = await _picker.pickImage(
+          source: source,
+          requestFullMetadata: false,
+        );
+        if (file == null) return null;
+        return _storage.saveImageBytes(
+          await file.readAsBytes(),
+          file.name.contains('.') ? '.${file.name.split('.').last}' : '.jpg',
+        );
+      });
+      if (path == null) return;
       if (!mounted) return;
       setState(() {
         if (avatar) {

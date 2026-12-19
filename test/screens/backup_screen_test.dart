@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_diary/l10n/app_localizations.dart';
 import 'package:my_diary/screens/backup_screen.dart';
+import 'package:my_diary/services/app_lock_guard.dart';
 import 'package:my_diary/services/database.dart';
 import 'package:my_diary/services/database_service.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _SavePicker extends FilePickerPlatform {
   Uri? result;
@@ -36,6 +38,15 @@ class _SavePicker extends FilePickerPlatform {
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await AppLockGuard.resetForTest();
+  });
+
+  tearDown(() async {
+    await AppLockGuard.resetForTest();
+  });
+
   testWidgets('import warns before choosing a backup', (tester) async {
     final db = DatabaseService(
       database: AppDatabase.withExecutor(NativeDatabase.memory()),
@@ -101,6 +112,7 @@ void main() {
             contains('backup.json'),
           );
           expect(find.text('Đã xuất'), saved ? findsOneWidget : findsNothing);
+          await AppLockGuard.resetForTest();
         },
       );
     }

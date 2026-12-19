@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,7 @@ import 'screens/lock_screen.dart';
 import 'screens/oobe_screen.dart';
 import 'screens/topic_diary_screen.dart';
 import 'services/auth_service.dart';
+import 'services/app_lock_guard.dart';
 import 'services/diary_widget_service.dart';
 import 'services/pwa_shortcut.dart';
 import 'services/context_service.dart';
@@ -16,6 +19,7 @@ import 'services/database_service.dart';
 import 'services/web_storage_service.dart';
 import 'theme/app_theme.dart';
 import 'platform/browser_chrome.dart';
+import 'platform/browser_lifecycle.dart';
 import 'widgets/ios_home_banner.dart';
 import 'widgets/offline_indicator.dart';
 import 'widgets/pwa_install_banner.dart';
@@ -23,6 +27,7 @@ import 'widgets/web_app_frame.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final startupBypass = await AppLockGuard.consumeStartupBypassIfValid();
   await initializeDateFormatting('vi');
   await initializeDateFormatting('en');
   await initializeDateFormatting('ja');
@@ -46,6 +51,7 @@ Future<void> main() async {
       oobeComplete: oobeDone,
       contextService: ctx,
       auth: auth,
+      startupBypass: startupBypass,
       launchUri: kIsWeb
           ? Uri.base.toString()
           : WidgetsBinding.instance.platformDispatcher.defaultRouteName,
@@ -61,6 +67,7 @@ class MyApp extends StatefulWidget {
     required this.oobeComplete,
     this.contextService,
     this.auth,
+    this.startupBypass = false,
     this.pwaUx,
     this.launchUri,
   });
@@ -70,6 +77,7 @@ class MyApp extends StatefulWidget {
   final bool oobeComplete;
   final ContextService? contextService;
   final AuthService? auth;
+  final bool startupBypass;
   final PwaUxState? pwaUx;
   final String? launchUri;
 
@@ -90,29 +98,61 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _auth = widget.auth ?? AuthService();
     _pwaUx = widget.pwaUx ?? PwaUxState(attachBrowser: true);
     WidgetsBinding.instance.addObserver(this);
+    attachBrowserLifecycle(
+      onHidden: () => _handleLifecycleBackground(),
+      onVisible: () => _handleLifecycleResumed(),
+    );
     _checkLock();
   }
 
   Future<void> _checkLock() async {
     final generation = ++_lockCheckGeneration;
+    if (widget.startupBypass) {
+      if (!mounted || generation != _lockCheckGeneration) return;
+      setState(() {
+        _locked = false;
+        _checkingLock = false;
+      });
+      return;
+    }
     final pinSet = await _auth.isPinSet();
     if (!mounted || generation != _lockCheckGeneration) return;
+    if (AppLockGuard.isSuppressed) {
+      setState(() => _checkingLock = false);
+      return;
+    }
     setState(() {
       _locked = pinSet;
       _checkingLock = false;
     });
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.paused &&
-        state != AppLifecycleState.hidden) {
+  void _handleLifecycleResumed() {
+    AppLockGuard.onResumed();
+  }
+
+  void _handleLifecycleBackground() {
+    if (AppLockGuard.isSuppressed) {
+      AppLockGuard.markBackgroundWhileSuppressed();
       return;
     }
-    if (_auth.isLockSuppressed || _locked) return;
+    if (_locked) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _checkingLock = true);
-    _checkLock();
+    if (mounted) setState(() => _checkingLock = true);
+    unawaited(_checkLock());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) return;
+    if (state == AppLifecycleState.resumed) {
+      _handleLifecycleResumed();
+      return;
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _handleLifecycleBackground();
+    }
   }
 
   @override

@@ -9,7 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../models/diary_block.dart';
 import '../models/diary_entry.dart';
 import '../models/topic.dart';
-import '../services/auth_service.dart';
+import '../services/app_lock_guard.dart';
 import '../services/context_service.dart';
 import '../services/database_service.dart';
 import '../services/draft_service.dart';
@@ -634,21 +634,20 @@ class _DiaryEditorTabState extends State<DiaryEditorTab>
     try {
       final picker = widget.picker ?? ImagePicker();
       final storage = widget.storage ?? StorageService();
-      final auth = context.read<AuthService?>() ?? AuthService();
-      final file = await auth.runWithLockSuppressed(
-        () => picker.pickImage(
+      return await AppLockGuard.runSuppressed(() async {
+        final file = await picker.pickImage(
           source: ImageSource.gallery,
           requestFullMetadata: false,
           maxWidth: 1280,
           maxHeight: 1280,
           imageQuality: 75,
-        ),
-      );
-      if (file == null) return null;
-      return await storage.saveImageBytes(
-        await file.readAsBytes(),
-        file.name.contains('.') ? '.${file.name.split('.').last}' : '.jpg',
-      );
+        );
+        if (file == null) return null;
+        return await storage.saveImageBytes(
+          await file.readAsBytes(),
+          file.name.contains('.') ? '.${file.name.split('.').last}' : '.jpg',
+        );
+      });
     } on StorageQuotaException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
